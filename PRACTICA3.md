@@ -43,6 +43,23 @@ Libertad para mejorar apariencia y funcionamiento.
 | B7 | Comprobar que al resetear arranca en direcciones de flash y salta al `Main` en RAM | Si |
 | B8 | Tras la demo: restaurar `backup_flash.bin` (Moodle) | Si |
 
+### C. Mejoras opcionales (solo cuando este terminado lo obligatorio)
+
+El guion da libertad para mejorar apariencia y funcionamiento. Elegidas **[decision nuestra]** (2026-11-30):
+
+| # | Mejora | Notas |
+|---|--------|-------|
+| M1 | **Pasar turno y fin de partida real** | Boton "Pasar" en el tactil, activo solo si no hay jugada legal; la partida acaba cuando ninguno puede mover (hoy solo acaba con el tablero lleno y no se puede pasar) |
+| M2 | **Marcar las jugadas validas** | Punto gris en cada casilla legal; reutiliza la comprobacion de jugada valida que ya pide A5 |
+| M3 | **Marcador y turno** en el panel derecho | Fichas negras/blancas en directo y a quien le toca, junto al tiempo y el profiling |
+| M4 | **Resaltar la ultima jugada de la maquina** | Recuadro o ficha invertida para ver que ha hecho |
+| M5 | **8led y LEDs de apoyo** | 8led: cuenta atras de los 3 s de confirmacion; un LED encendido mientras la maquina calcula |
+| M6 | **Estadisticas al final de la partida** | N.º de jugadas, tiempo medio de calculo de la maquina y duracion de la partida |
+| M7 | **Dormir la CPU mientras espera eventos** | Modo IDLE en vez de bucle de espera; despierta con cualquier interrupcion. El guion lo sugiere ("el procesador puede dormirse" mientras trabaja el DMA). Da para un apartado de la memoria |
+
+Descartadas por coste: guardar calibracion o records en flash, sonido por IIS. Sin decidir: recalibrar sin
+reiniciar, animacion de volteo en grises, deshacer, modo 2 jugadores.
+
 Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de una IRQ**.
 
 ---
@@ -122,9 +139,13 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
 11. ⬜ Jugar con botones y tactil (A9).
 12. ⬜ Grabar en flash y arrancar sin PC (B6, B7).
 
+**Opcional (cuando este lo obligatorio)**
+
+13. ⬜ Mejoras de §1.C (M1-M7).
+
 **Cierre**
 
-13. ⬜ Memoria (§6), ZIP y demo. Restaurar `backup_flash.bin` (B8).
+14. ⬜ Memoria (§6), ZIP y demo. Restaurar `backup_flash.bin` (B8).
 
 ---
 
