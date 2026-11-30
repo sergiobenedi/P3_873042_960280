@@ -56,9 +56,10 @@ El guion da libertad para mejorar apariencia y funcionamiento. Elegidas **[decis
 | M5 | **8led y LEDs de apoyo** | 8led: cuenta atras de los 3 s de confirmacion; un LED encendido mientras la maquina calcula |
 | M6 | **Estadisticas al final de la partida** | N.º de jugadas, tiempo medio de calculo de la maquina y duracion de la partida |
 | M7 | **Dormir la CPU mientras espera eventos** | Modo IDLE en vez de bucle de espera; despierta con cualquier interrupcion. El guion lo sugiere ("el procesador puede dormirse" mientras trabaja el DMA). Da para un apartado de la memoria |
+| M8 | **Recalibrar sin reiniciar** | Repetir la calibracion de 5 puntos sin resetear la placa |
 
-Descartadas por coste: guardar calibracion o records en flash, sonido por IIS. Sin decidir: recalibrar sin
-reiniciar, animacion de volteo en grises, deshacer, modo 2 jugadores.
+Descartadas: guardar calibracion o records en flash, sonido por IIS (coste); animacion de volteo en grises,
+deshacer y modo 2 jugadores (2026-11-30).
 
 Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de una IRQ**.
 
@@ -90,7 +91,7 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 | `lcd.c/.h` | Del profesorado. Quitar la espera activa del DMA, añadir solo primitivas genericas |
 | `Bmp.c/.h`, `common/AscII*.c` | Del profesorado (bitmaps y fuentes) |
 | `tp.c/.h` (nuevo) | Tactil: init, RSI EINT2, lectura ADC sin esperas activas en la IRQ, antirrebotes, calibracion |
-| `pantalla.c/.h` (nuevo, nombre por decidir) | Lo especifico del juego: pantalla inicial, tablero, zoom, parpadeo, tiempos, fin de partida |
+| `pantalla.c/.h` (nuevo) | Lo especifico del juego: pantalla inicial, tablero, zoom, parpadeo, tiempos, fin de partida |
 | `eventos.h` | Nuevos ids: `evento_LCD_fin`, toques del tactil… |
 | `common/44binit.asm`, linker script | Apartado B |
 
@@ -99,10 +100,12 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 ## 3. Lo que sobra o hay que cambiar del codigo de la P2
 
 - `teclado.c/.h` y la rama `BOTON_TECLADO` de `button.c` / `entrada_tecla` de `entrada.c`: opcional de la P2,
-  la P3 no lo pide. Quitar o dejar `TECLADO 0` **[decision nuestra]**.
+  la P3 no lo pide. **Se deja tal cual** hasta preguntarle al profesor **[decision nuestra, 2026-11-30]**.
 - `entrada.c`: la entrada F/C con el 8led pasa a ser una de las dos formas de jugar; la confirmacion con
-  parpadeo pasa a la ficha en el LCD (A6). Revisar que queda del 8led.
-- Indices: la P2 muestra 1-8 en el 8led; la P3 numera **0..7** en el LCD.
+  parpadeo pasa a la ficha en el LCD (A6). El 8led **se mantiene** y ademas muestra la cuenta atras de los
+  3 s de confirmacion (M5) **[decision nuestra, 2026-11-30]**.
+- Indices: la P2 muestra 1-8 en el 8led; la P3 numera **0..7** en el LCD. El 8led pasa tambien a **0..7**
+  **[decision nuestra, 2026-11-30]**.
 - `reversi8()`: falta comprobar que la jugada del usuario es legal (lo pide A5) y el "paso" de turno.
 - `Main`: al acabar la partida no se vuelve a empezar; la P3 pide jugar de nuevo (A8).
 - `lcd.c`: `Lcd_Test` (demo del fabricante) sobra cuando este integrado.
@@ -113,7 +116,24 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 ## 4. Diseño
 
 Pendiente: maquina de estados de la interfaz (inicio → partida → zoom → parpadeo → fin), gestion de
-`evento_LCD_fin` (marca "pantalla sucia" y repintar al acabar el DMA) y metodo de calibracion.
+`evento_LCD_fin` (marca "pantalla sucia" y repintar al acabar el DMA).
+
+Decidido **[decision nuestra, 2026-11-30]**:
+
+- **Botones + LCD**: el 8led funciona como en la P2 y ademas el LCD resalta la fila elegida y luego la casilla;
+  al confirmar, parpadeo de A6.
+- **Calibracion**: **5 puntos** (4 esquinas + centro) al arrancar; ajuste lineal por eje con promedios.
+- **Lectura del tactil**: la RSI de EINT2 solo encola el toque; el antirrebotes con timer (como los botones)
+  lanza las conversiones del ADC y las lee en pasos cortos, sin esperas activas.
+- **Profiling (A7)**: cuenta todo lo que no es esperar un evento (IA, volteos, validar jugada y pintar el
+  frame buffer).
+- **Repintado**: cada cambio redibuja la **pantalla entera** en el frame buffer desde el estado del juego y
+  lanza un DMA. Sin repintados parciales.
+- **Zoom (A5)**: **4 cuadrantes de 4x4**; tocar un cuarto lo amplia.
+- **Turno y color**: como en la P2, sin tocar `reversi8`.
+- **Fin de partida (A8)**: recuadro encima del tablero final con ganador, fichas, estadisticas (M6) y
+  "Toca la pantalla para jugar de nuevo".
+- **Pila de depuracion** (`lista.c`): se mantiene.
 
 ---
 
