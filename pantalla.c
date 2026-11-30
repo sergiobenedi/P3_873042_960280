@@ -1,0 +1,321 @@
+/*********************************************************************************************
+* Fichero:		pantalla.c
+* Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
+* Descrip:		interfaz del juego en el LCD: bucle de eventos, pantallas y repintado por DMA
+* Version:	1.0
+*********************************************************************************************/
+
+/*--- ficheros de cabecera ---*/
+#include <string.h>
+#include "pantalla.h"
+#include "cola.h"
+#include "eventos.h"
+#include "entrada.h"
+#include "reversi8_2026.h"
+#include "timer2.h"
+#include "lcd.h"
+
+/*--- constantes ---*/
+/* Tablero a la izquierda, lo mas grande posible: 8 celdas de 28 px = 224 px, con 12 px arriba y a la
+ * izquierda para los numeros 0-7. Ocupa x, y = 12..236; el panel derecho empieza en x = 244 */
+#define CELDA		28
+#define X0			12
+#define Y0			12
+#define LADO		(8 * CELDA)
+#define X_PANEL		244
+#define RADIO		(CELDA / 2 - 3)		// ficha
+
+#define US_POR_S	1000000
+#define US_POR_MS	1000
+
+enum { MODO_INICIO, MODO_PARTIDA, MODO_FIN };
+
+/*--- variables globales del modulo ---*/
+/* Solo las toca el programa principal (las RSI se comunican por la cola de eventos) */
+static int modo = MODO_INICIO;
+static int sucia = 0;				// hay cambios que no se han pintado
+static int dma_en_curso = 0;		// lanzado un DMA y aun no ha llegado EV_LCD_FIN
+static int pulsado = 0;				// en MODO_INICIO / MODO_FIN: ha llegado una pulsacion
+static int trabajo_pendiente = 0;	// la proxima vuelta de atender cuenta como calculo, no como espera
+
+/* Tiempos en us de timer2_leer (desborda a los ~71 min) */
+static unsigned int t_partida = 0;	// inicio de la partida
+static unsigned int t_fin = 0;		// fin de la partida: congela el panel en MODO_FIN
+static unsigned int t_anterior = 0;	// fin de la vuelta anterior de atender
+static unsigned int espera_us = 0;	// tiempo de la partida esperando eventos (sin calcular ni pintar)
+static unsigned int segundos_pintados = 0;
+
+/*--- dibujo ---*/
+/* Escribe v en decimal en s (sin signo). Sustituye a itoa, que no esta en la biblioteca */
+static void uitoa(unsigned int v, char *s)
+{
+	char tmp[10];
+	int i = 0;
+
+	do {
+		tmp[i++] = '0' + v % 10;
+		v /= 10;
+	} while (v);
+	while (i)
+		*s++ = tmp[--i];
+	*s = '\0';
+}
+
+static void texto6x8(int x, int y, const char *s)
+{
+	Lcd_DspAscII6x8(x, y, BLACK, (INT8U *) s);
+}
+
+static void texto8x16(int x, int y, const char *s)
+{
+	Lcd_DspAscII8x16(x, y, BLACK, (INT8U *) s);
+}
+
+/* valor seguido de sufijo, en la fuente grande */
+static void numero8x16(int x, int y, unsigned int valor, const char *sufijo)
+{
+	char txt[20];
+
+	uitoa(valor, txt);
+	strcat(txt, sufijo);
+	texto8x16(x, y, txt);
+}
+
+static void pintar_ficha(int fila, int columna, char ficha)
+{
+	int x = X0 + columna * CELDA + CELDA / 2;
+	int y = Y0 + fila * CELDA + CELDA / 2;
+
+	if (ficha == FICHA_NEGRA)
+		Lcd_Draw_Circle(x, y, RADIO, BLACK, BLACK);
+	else if (ficha == FICHA_BLANCA)
+		Lcd_Draw_Circle(x, y, RADIO, WHITE, BLACK);
+}
+
+static void pintar_inicio(void)
+{
+	static const char * const lineas[] = {
+		"Juegas con negras contra la maquina.",
+		"",
+		"Botones: el izquierdo cambia la fila o",
+		"la columna (8led), el derecho confirma.",
+		"Pantalla: toca un cuarto del tablero",
+		"para ampliarlo y despues la casilla.",
+		"",
+		"La ficha elegida parpadea 3 s: toca la",
+		"pantalla o pulsa un boton para cancelar.",
+	};
+	unsigned int i;
+
+	texto8x16(124, 20, "REVERSI 8");
+	for (i = 0; i < sizeof(lineas) / sizeof(lineas[0]); i++)
+		texto6x8(40, 56 + 12 * i, lineas[i]);
+	Lcd_Draw_Box(60, 190, 260, 222, BLACK);
+	texto8x16(72, 198, "Pulsa pantalla o boton");
+}
+
+static void pintar_tablero(void)
+{
+	int f, c, fs, cs, sel;
+	char num[2] = "0";
+
+	sel = (modo == MODO_PARTIDA) ? entrada_seleccion(&fs, &cs) : SEL_NADA;
+
+	/* Fondo de la seleccion de los botones: fila en gris claro y casilla en gris oscuro */
+	if (sel == SEL_FILA || sel == SEL_CASILLA)
+		LcdClrRect(X0, Y0 + fs * CELDA, X0 + LADO, Y0 + (fs + 1) * CELDA, LIGHTGRAY);
+	if (sel == SEL_CASILLA)
+		LcdClrRect(X0 + cs * CELDA, Y0 + fs * CELDA, X0 + (cs + 1) * CELDA, Y0 + (fs + 1) * CELDA, DARKGRAY);
+
+	for (f = 0; f <= 8; f++)
+	{
+		Lcd_Draw_HLine(X0, X0 + LADO, Y0 + f * CELDA, BLACK, 1);
+		Lcd_Draw_VLine(Y0, Y0 + LADO, X0 + f * CELDA, BLACK, 1);
+	}
+	for (f = 0; f < 8; f++)
+	{
+		num[0] = '0' + f;
+		texto6x8(X0 + f * CELDA + CELDA / 2 - 3, 1, num);		// columnas, arriba
+		texto6x8(3, Y0 + f * CELDA + CELDA / 2 - 5, num);		// filas, a la izquierda
+		for (c = 0; c < 8; c++)
+			pintar_ficha(f, c, reversi8_casilla(f, c));
+	}
+
+	/* A6: la ficha elegida parpadea en su celda, recuadrada para que se vea tambien apagada */
+	if (sel == SEL_FICHA_ON || sel == SEL_FICHA_OFF)
+	{
+		Lcd_Draw_Box(X0 + cs * CELDA + 2, Y0 + fs * CELDA + 2,
+		             X0 + (cs + 1) * CELDA - 2, Y0 + (fs + 1) * CELDA - 2, BLACK);
+		if (sel == SEL_FICHA_ON)
+			pintar_ficha(fs, cs, FICHA_NEGRA);
+	}
+}
+
+/* A7: tiempo total de la partida y tiempo de calculo (todo lo que no es esperar un evento) */
+static void pintar_panel(void)
+{
+	unsigned int total = ((modo == MODO_FIN) ? t_fin : timer2_leer()) - t_partida;
+
+	texto6x8(X_PANEL, 10, "Tiempo");
+	numero8x16(X_PANEL, 22, total / US_POR_S, " s");
+	texto6x8(X_PANEL, 56, "Calculo");
+	numero8x16(X_PANEL, 68, (total - espera_us) / US_POR_MS, " ms");
+}
+
+/* A8: recuadro con el resultado encima del tablero final */
+static void pintar_fin(void)
+{
+	int f, c, negras = 0, blancas = 0;
+	char txt[32];
+
+	for (f = 0; f < 8; f++)
+		for (c = 0; c < 8; c++)
+		{
+			if (reversi8_casilla(f, c) == FICHA_NEGRA)
+				negras++;
+			else if (reversi8_casilla(f, c) == FICHA_BLANCA)
+				blancas++;
+		}
+
+	LcdClrRect(24, 72, 224, 176, WHITE);
+	Lcd_Draw_Box(24, 72, 224, 176, BLACK);
+	Lcd_Draw_Box(26, 74, 222, 174, BLACK);
+	texto8x16(36, 84, (negras > blancas) ? "HAS GANADO" : (negras < blancas) ? "HAS PERDIDO" : "EMPATE");
+	strcpy(txt, "Negras ");
+	uitoa(negras, txt + strlen(txt));
+	strcat(txt, "   Blancas ");
+	uitoa(blancas, txt + strlen(txt));
+	texto6x8(36, 112, txt);
+	texto6x8(36, 140, "Toca la pantalla para");
+	texto6x8(36, 152, "jugar de nuevo");
+}
+
+/* Redibuja la pantalla entera en el buffer virtual a partir del estado (sin repintados parciales) */
+static void pintar(void)
+{
+	Lcd_Clr();
+	if (modo == MODO_INICIO)
+		pintar_inicio();
+	else
+	{
+		pintar_tablero();
+		pintar_panel();
+		if (modo == MODO_FIN)
+			pintar_fin();
+	}
+}
+
+/*--- bucle de eventos ---*/
+/* Reparte un evento de la cola. Todo lo que cambia algo visible deja la pantalla sucia */
+static void tratar(uint8_t id, uint32_t dato)
+{
+	if (id == EV_LCD_FIN)			// A1: ya se puede volver a pintar y lanzar otro DMA
+	{
+		dma_en_curso = 0;
+		return;
+	}
+	if (modo != MODO_PARTIDA)		// pantalla inicial o final: solo interesa que se pulse algo
+	{
+		if (id == EV_PULSACION || id == EV_TECLA)
+			pulsado = 1;
+		return;
+	}
+	switch (id)
+	{
+	case EV_PULSACION:	entrada_boton_pulsado(dato);	break;
+	case EV_SUELTA:		entrada_boton_soltado(dato);	break;
+	case EV_TECLA:		entrada_tecla(dato);			break;
+	case EV_TIMER1:		entrada_temporizador();			break;
+	default:			break;
+	}
+	sucia = 1;
+}
+
+/* Una vuelta del bucle de espera: un evento como mucho y, si hace falta y el DMA esta libre, repintar.
+ * Profiling (A7): cada vuelta mide desde el final de la anterior; si no ha hecho nada cuenta como
+ * espera. Lo que pasa fuera (reversi8 calculando) lo cuenta la primera vuelta al volver
+ * (trabajo_pendiente), asi que acaba en el tiempo de calculo */
+static void atender(void)
+{
+	uint8_t id;
+	uint32_t dato;
+	unsigned int ahora, segundos;
+	int trabajo = trabajo_pendiente;
+
+	trabajo_pendiente = 0;
+	if (cola_desencolar(&id, &dato))
+	{
+		tratar(id, dato);
+		trabajo = 1;
+	}
+
+	if (modo == MODO_PARTIDA)		// el tiempo de partida se repinta cada segundo
+	{
+		segundos = (timer2_leer() - t_partida) / US_POR_S;
+		if (segundos != segundos_pintados)
+		{
+			segundos_pintados = segundos;
+			sucia = 1;
+		}
+	}
+
+	/* A1: nunca se pinta ni se lanza un DMA con otro en curso. Lo pendiente no se pierde: sucia
+	 * sigue a 1 y se pinta, con el estado de ese momento, cuando llegue EV_LCD_FIN */
+	if (sucia && !dma_en_curso)
+	{
+		sucia = 0;
+		pintar();
+		dma_en_curso = 1;
+		Lcd_Dma_Trans();
+		trabajo = 1;
+	}
+
+	ahora = timer2_leer();
+	if (modo == MODO_PARTIDA && !trabajo)
+		espera_us += ahora - t_anterior;
+	t_anterior = ahora;
+}
+
+/* Muestra la pantalla de modo hasta que se pulsa algo y empieza una partida nueva */
+static void esperar_pulsacion(int nuevo_modo)
+{
+	modo = nuevo_modo;
+	pulsado = 0;
+	sucia = 1;
+	entrada_inicializar();			// 8led apagado; para parpadeos o autoincrementos que quedaran
+	while (!pulsado)
+		atender();
+
+	modo = MODO_PARTIDA;
+	t_partida = t_anterior = timer2_leer();
+	espera_us = 0;
+	segundos_pintados = 0;
+	entrada_empezar();				// 8led = F: pide la fila
+}
+
+/*--- funciones visibles ---*/
+void pantalla_inicializar(void)
+{
+	Lcd_Init();
+	Lcd_Clr();
+	Lcd_Active_Clr();
+}
+
+void pantalla_inicio(void)
+{
+	esperar_pulsacion(MODO_INICIO);
+}
+
+void pantalla_esperar_jugada(int *fila, int *columna)
+{
+	sucia = 1;						// la maquina ha movido
+	trabajo_pendiente = 1;			// lo que ha calculado reversi8 desde la ultima vuelta
+	while (!entrada_jugada_lista(fila, columna))
+		atender();
+}
+
+void pantalla_fin(void)
+{
+	t_fin = timer2_leer();
+	esperar_pulsacion(MODO_FIN);
+}

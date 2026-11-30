@@ -8,7 +8,8 @@
 /*--- ficheros de cabecera ---*/
 #include "timer.h"
 #include "button.h"
-#include "entrada.h"
+#include "cola.h"
+#include "eventos.h"
 #include "timer2.h"
 #include "44b.h"
 #include "44blib.h"
@@ -81,7 +82,7 @@ void timer0_programar(unsigned int ms)
 void temporizador_entrada_vencido(void)
 {
 #if !TEST_REBOTES
-	entrada_temporizador();
+	cola_encolar(EV_TIMER1, 0);		// P3: lo atiende el programa principal (entrada_temporizador)
 #endif
 }
 

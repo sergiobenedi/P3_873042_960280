@@ -2,11 +2,11 @@
 * Fichero:		reversi8_2026.c
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		logica del juego Reversi de 8 casillas
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 #include "reversi8_2026.h"
-#include "entrada.h"
+#include "pantalla.h"
 
 // Tamano del tablero
 enum { DIM=8 };
@@ -291,12 +291,46 @@ static void actualizar_candidatas(char candidatas[][DIM], int f, int c)
 
 
 ////////////////////////////////////////////////////////////////////////////////
+// P3: consultas para la pantalla y la entrada
+
+char reversi8_casilla(int fila, int columna)
+{
+    return tablero[fila][columna];
+}
+
+// La casilla esta vacia y voltea en alguna direccion (misma comprobacion que elegir_mov)
+int reversi8_jugada_valida(int fila, int columna)
+{
+    int k, longitud;
+
+    if (tablero[fila][columna] != CASILLA_VACIA)
+        return 0;
+    for (k = 0; k < DIM; k++)
+    {
+        longitud = 0;
+        if (PATRON_VOLTEO(tablero, &longitud, fila, columna, vSF[k], vSC[k], FICHA_NEGRA) == MODELO_ENCONTRADO)
+            return 1;
+    }
+    return 0;
+}
+
+static int humano_puede_mover(void)
+{
+    int i, j;
+
+    for (i = 0; i < DIM; i++)
+        for (j = 0; j < DIM; j++)
+            if (reversi8_jugada_valida(i, j))
+                return 1;
+    return 0;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Proceso principal del juego
 // Utiliza el tablero global (deberia ser local de reversi8; es global para verlo junto en memoria)
-// y la fila y columna que da la maquina de estados de entrada (entrada.c)
+// y la fila y columna que da la pantalla (botones o tactil)
 // en esta version el humano lleva negras y la maquina blancas
-// no se comprueba que el humano mueva correctamente.
-// Solo que la maquina realice un movimiento correcto.
+// P3: la jugada del humano ya llega validada (entrada.c) y, si no tiene ninguna, pasa turno solo.
 
 void reversi8()
 {
@@ -322,10 +356,9 @@ void reversi8()
     int move = 0; // el humano ha conseguido mover o no
     int blancas, negras; // numero de fichas de cada color
     int fin = 0;  // fin vale 1 si el humano no ha podido mover
-                  // (ha introducido un valor de movimiento con algun 8)
                   // y luego la maquina tampoco puede
     char f, c;    // fila y columna elegidas por la maquina para su movimiento
-    int fila, columna;  // jugada del humano (0-7), de la maquina de estados de entrada
+    int fila, columna;  // jugada del humano (0-7), de la pantalla
     int vacias = DIM*DIM - 4; // casillas en blanco: el tablero empieza con 4 fichas
 
     init_table(tablero, candidatas);
@@ -333,15 +366,12 @@ void reversi8()
     while (fin == 0 && vacias > 0)
     {
         move = 0;
-        // Espera la jugada: bucle en el programa principal, la RSI solo avanza la maquina de entrada
-        while (!entrada_jugada_lista(&fila, &columna)) {}
-        // si la fila o columna son 8 asumimos que el jugador no puede mover.
-        // Sin "paso" por ahora (pendiente de preguntar al profesor): la entrada solo da 0-7,
-        // asi que move vale siempre 1 y fin no llega a ser 1
-        if (((fila) != DIM) && ((columna) != DIM))
+        // P3: sin jugada valida el humano pasa (move = 0); si luego la maquina tampoco puede, fin
+        if (humano_puede_mover())
         {
-            if (tablero[(int)fila][(int)columna] == CASILLA_VACIA)
-                vacias--;   // no se valida la jugada: solo cuenta si la casilla estaba libre
+            // Espera la jugada atendiendo eventos y repintando (pantalla.c), sin espera activa
+            pantalla_esperar_jugada(&fila, &columna);
+            vacias--;   // la jugada es valida: la casilla estaba vacia
             tablero[(int)fila][(int)columna] = FICHA_NEGRA;
             actualizar_tablero(tablero, fila, columna, FICHA_NEGRA);
             actualizar_candidatas(candidatas, fila, columna);

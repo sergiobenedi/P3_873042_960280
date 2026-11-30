@@ -2,7 +2,7 @@
 * Fichero:	main.c
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:	punto de entrada de C
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 /*--- ficheros de cabecera ---*/
@@ -14,6 +14,7 @@
 #include "led.h"
 #include "8led.h"
 #include "lista.h"
+#include "pantalla.h"
 #include "44blib.h"
 #include "44b.h"
 
@@ -30,6 +31,7 @@ static void inicializar_perifericos(void)
 	D8Led_init();			// display de 8 segmentos
 	entrada_inicializar();	// maquina de la entrada de jugada: 8led apagado (despues de D8Led_init)
 	timer_init();			// timer0 (antirrebotes) y temporizador de la entrada
+	pantalla_inicializar();	// LCD y su DMA (antes que el tactil: comparten el puerto E)
 	Eint4567_init();		// pulsadores EINT6/EINT7 (lo ultimo: a partir de aqui ya pueden llegar IRQ)
 }
 
@@ -38,10 +40,10 @@ void Main(void)
 	sys_init();					// Inicializacion de la placa, interrupciones y puertos
 	inicializar_perifericos();
 
-	reversi8();
-
-	// Fin de partida: se ignoran los botones y el teclado para que la entrada no pise el display
-	rINTMSK |= BIT_EINT4567 | BIT_EINT1;
-	D8Led_symbol(14);			// E de "end" (indice 14 de la tabla Symbol de 8led.c)
-	while (1) {}
+	pantalla_inicio();			// instrucciones hasta que se pulse algo
+	while (1)
+	{
+		reversi8();				// una partida; cada jugada la pide a pantalla_esperar_jugada
+		pantalla_fin();			// A8: resultado y "toca para jugar de nuevo"
+	}
 }

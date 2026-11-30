@@ -46,25 +46,30 @@ Toolchain: Eclipse + ARM Sourcery GCC + openOCD (JTAG).
 
 ## Estructura
 
-Heredado de la P2 (sin cambios por ahora):
+Heredado de la P2 (adaptado a la P3, ver PRACTICA3.md §4):
 
-- [main.c](main.c) — punto de entrada (`Main`): `sys_init()`, `inicializar_perifericos()` y `reversi8()`.
-- [reversi8_2026.c](reversi8_2026.c) / [.h](reversi8_2026.h) — logica del juego. La partida acaba cuando `vacias` llega a 0.
+- [main.c](main.c) — punto de entrada (`Main`): `sys_init()`, `inicializar_perifericos()`, `pantalla_inicio()` y despues `reversi8()` + `pantalla_fin()` sin fin.
+- [reversi8_2026.c](reversi8_2026.c) / [.h](reversi8_2026.h) — logica del juego. Pide cada jugada a `pantalla_esperar_jugada`; valida la jugada (`reversi8_jugada_valida`), el humano pasa solo si no tiene jugada y la partida acaba cuando ninguno puede mover.
 - [reversi8_arm.asm](reversi8_arm.asm) — `patron_volteo_arm` (ARM), llama a `color_ficha_thumb`.
 - [reversi8_thumb.asm](reversi8_thumb.asm) — `color_ficha_thumb` (Thumb).
 - [led.c](led.c) / [.h](led.h) — los 2 LEDs de la placa.
 - [8led.c](8led.c) / [.h](8led.h) — display de 8 segmentos.
-- [button.c](button.c) / [.h](button.h) — pulsadores por EINT6-7 y maquina antirrebotes con timer0 (tambien atiende el teclado por EINT1).
+- [button.c](button.c) / [.h](button.h) — pulsadores por EINT6-7 y maquina antirrebotes con timer0 (tambien atiende el teclado por EINT1). Encola `EV_PULSACION` / `EV_SUELTA` / `EV_TECLA`.
 - [teclado.c](teclado.c) / [.h](teclado.h) — teclado matricial (opcional de la P2; la P3 no lo pide, ver PRACTICA3.md §3).
-- [timer.c](timer.c) / [.h](timer.h) — timer0 de un disparo (antirrebotes) y temporizador de la entrada (timer1/timer2).
-- [entrada.c](entrada.c) / [.h](entrada.h) — maquina de estados de la entrada de jugada con botones y 8led.
+- [timer.c](timer.c) / [.h](timer.h) — timer0 de un disparo (antirrebotes) y temporizador de la entrada (timer1/timer2), que encola `EV_TIMER1`.
+- [entrada.c](entrada.c) / [.h](entrada.h) — maquina de estados de la entrada de jugada con botones y 8led (0..7). En la P3 la llama `pantalla.c` desde el programa principal, nunca una RSI.
 - [timer2.c](timer2.c) / [.h](timer2.h) — medicion de tiempos con timer2 (1/32 µs).
-- [eventos.h](eventos.h), [lista.c](lista.c) / [.h](lista.h) — pila de depuracion circular de 150 eventos en `0x0C7FE000`.
+- [eventos.h](eventos.h), [lista.c](lista.c) / [.h](lista.h) — pila de depuracion circular de 150 eventos en `0x0C7FE000` (deshabilita IRQ al escribir: la llaman RSI y Main).
 
-Nuevo de la P3 (copiado tal cual del material del profesorado, `LCD_2026`, aun sin integrar):
+Nuevo de la P3:
 
-- [lcd.c](lcd.c) / [.h](lcd.h) — biblioteca del LCD 320x240, 16 grises: primitivas de dibujo sobre el frame buffer y `Lcd_Dma_Trans` (ZDMA0) **con espera activa** que hay que quitar. Incluye `Lcd_Test` de ejemplo.
-- [Bmp.c](Bmp.c) / [.h](Bmp.h) — bitmaps (puntero del raton) usados por `lcd.c`. Ojo: `Bmp.c` hace `#include "bmp.h"` en minusculas.
+- [cola.c](cola.c) / [.h](cola.h) — cola de eventos de las RSI al programa principal (32 huecos, sin exclusion mutua: un productor y un consumidor).
+- [pantalla.c](pantalla.c) / [.h](pantalla.h) — lo especifico del juego en el LCD: bucle de eventos (`atender`), repintado de la pantalla entera por DMA, pantalla inicial, tablero, parpadeo, tiempo, profiling y fin. Falta el tactil y el zoom.
+
+Del material del profesorado (`LCD_2026`):
+
+- [lcd.c](lcd.c) / [.h](lcd.h) — biblioteca del LCD 320x240, 16 grises: primitivas genericas de dibujo sobre el frame buffer (añadida `Lcd_Draw_Circle`) y `Lcd_Dma_Trans` (ZDMA0) **sin espera activa** (A1): vuelve al lanzar el DMA y la RSI encola `EV_LCD_FIN`. Bugs del original en PRACTICA3.md §2.4. Quitado `Lcd_Test`.
+- [Bmp.c](Bmp.c) / [.h](Bmp.h) — bitmaps (puntero del raton); sin uso desde que se quito `Lcd_Test`. Ojo: `Bmp.c` hace `#include "bmp.h"` en minusculas.
 - [common/AscII6x8.c](common/AscII6x8.c), [common/AscII8x16.c](common/AscII8x16.c) — fuentes de caracteres para el LCD.
 
 Soporte de placa:
@@ -85,7 +90,7 @@ Soporte de placa:
 
 ## Estado
 
-- Inicio de la P3: codigo de la P2 + biblioteca del LCD copiada, sin integrar todavia.
+- Pasos 1-5 hechos (2026-11-30): LCD integrado con cola de eventos y `pantalla.c`, jugando con botones. Compila y enlaza; **sin probar en placa** (paso 7). Falta el tactil, el zoom y la flash.
 - Plan, lo que sobra de la P2 y paso a paso: [PRACTICA3.md](PRACTICA3.md).
 - Cuaderno de sesiones: [MEMORIA_NOTAS.md](MEMORIA_NOTAS.md). Cuando se pida "apuntalo", añadir
   una entrada con la plantilla de su §3 y una fila en el registro de horas.

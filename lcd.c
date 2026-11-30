@@ -11,6 +11,10 @@
 #include "44blib.h"
 #include "lcd.h"
 #include "Bmp.h"
+#include "cola.h"
+#include "eventos.h"
+#include <string.h>
+#include <stdlib.h>
 
 /*--- definici梟 de macros ---*/
 #define DMA_Byte  (0)
@@ -459,11 +463,12 @@ void ReverseLine(INT32U ulHeight, INT32U ulY)
 * modify:
 * comment:		
 *********************************************************************************************/
-volatile static INT8U ucZdma0Done=1;	//When DMA is finish,ucZdma0Done is cleared to Zero
+/* P3 (A1): avisa del fin de la transferencia con el evento EV_LCD_FIN (evento_LCD_fin del guion).
+ * Hasta que llegue, quien lanzo el DMA no debe pintar en el buffer virtual ni lanzar otro */
 void Zdma0Done(void)
 {
 	rI_ISPC=BIT_ZDMA0;	    //clear pending
-	ucZdma0Done=0;
+	cola_encolar(EV_LCD_FIN, 0);
 }
 
 /*********************************************************************************************
@@ -476,15 +481,14 @@ void Zdma0Done(void)
 *********************************************************************************************/
 void Lcd_Dma_Trans(void)
 {
-	INT8U err;
-	
-	ucZdma0Done=1;
 	//#define LCD_VIRTUAL_BUFFER	(0xc400000)
 	//#define LCD_ACTIVE_BUFFER	(LCD_VIRTUAL_BUFFER+(SCR_XSIZE*SCR_YSIZE/2))	//DMA ON
 	//#define LCD_ACTIVE_BUFFER	LCD_VIRTUAL_BUFFER								//DMA OFF
 	//#define LCD_BUF_SIZE		(SCR_XSIZE*SCR_YSIZE/2)
 	//So the Lcd Buffer Low area is from LCD_VIRTUAL_BUFFER to (LCD_ACTIVE_BUFFER+(SCR_XSIZE*SCR_YSIZE/2))
-	rNCACHBE1=(((unsigned)(LCD_ACTIVE_BUFFER)>>12) <<16 )|((unsigned)(LCD_VIRTUAL_BUFFER)>>12);
+	// P3: zona no cacheable = los dos buffers, de LCD_ACTIVE_BUFFER al final del virtual (fin redondeado
+	// a 4 KB por arriba). El original ponia inicio y fin al reves para la disposicion actual de lcd.h
+	rNCACHBE1=((((unsigned)(LCD_VIRTUAL_BUFFER + LCD_BUF_SIZE + 0xfff))>>12) <<16 )|((unsigned)(LCD_ACTIVE_BUFFER)>>12);
   	rZDISRC0=(DW<<30)|(1<<28)     |LCD_VIRTUAL_BUFFER; // inc
   	rZDIDES0=( 2<<30)|(1<<28)     |LCD_ACTIVE_BUFFER; // inc
     rZDICNT0=( 2<<28)|(1<<26)     |(3<<22)     |(0<<20)      |(LCD_BUF_SIZE);
@@ -497,49 +501,31 @@ void Lcd_Dma_Trans(void)
   	rZDICNT0 |= (1<<20);		//after ES3
     rZDCON0=0x1; // start!!!  
 
-	//Delay(500);
-	while(ucZdma0Done);		//wait for DMA finish
+	// P3 (A1): sin espera activa; el fin lo avisa Zdma0Done con EV_LCD_FIN
 }
 
 /*********************************************************************************************
-* name:		Lcd_Test()
-* func:		LCD test function
-* para:		none
+* name:		Lcd_Draw_Circle()
+* func:		P3: dibuja un circulo relleno con borde de 1 pixel
+* para:		usX,usY -- centro; usR -- radio
+*			ucRelleno, ucBorde -- color del interior y del borde
 * ret:		none
-* modify:
-* comment:		
+* comment:	recorre el cuadrado que lo contiene y pinta los pixeles con distancia <= radio
 *********************************************************************************************/
-void Lcd_Test(void)
+void Lcd_Draw_Circle(INT16 usX, INT16 usY, INT16 usR, INT8U ucRelleno, INT8U ucBorde)
 {
-	/* initial LCD controller */
-	Lcd_Init();
-	/* clear screen */
-	Lcd_Clr();
-	Lcd_Active_Clr();
+	INT16 dx, dy;
+	INT32 d;
+	INT32 r2 = usR * usR;
+	INT32 dentro = (usR - 1) * (usR - 1);	// mas lejos que esto (y dentro del circulo) es borde
 
-	/* draw rectangle pattern */ 
-    #ifdef Eng_v // english version
-	Lcd_DspAscII8x16(10,0,DARKGRAY,"Embest S3CEV40 ");
-	#else
-//	Lcd_DspHz16(10,0,DARKGRAY,"英蓓特三星实验评估板");
-	#endif
-	Lcd_DspAscII8x16(10,20,BLACK,"Codigo del puesto: ");
-	Lcd_Draw_Box(10,40,310,230,14);
-	Lcd_Draw_Box(20,45,300,225,13);
-	Lcd_Draw_Box(30,50,290,220,12);
-	Lcd_Draw_Box(40,55,280,215,11);
-	Lcd_Draw_Box(50,60,270,210,10);
-	Lcd_Draw_Box(60,65,260,205,9);
-	Lcd_Draw_Box(70,70,250,200,8);
-	Lcd_Draw_Box(80,75,240,195,7);
-	Lcd_Draw_Box(90,80,230,190,6);
-	Lcd_Draw_Box(100,85,220,185,5);
-	Lcd_Draw_Box(110,90,210,180,4);
-	Lcd_Draw_Box(120,95,200,175,3);
-	Lcd_Draw_Box(130,100,190,170,2);
-	BitmapView(125,135,Stru_Bitmap_gbMouse);
-	Lcd_Dma_Trans();
-
+	for( dy = -usR; dy <= usR; dy++ )
+	{
+		for( dx = -usR; dx <= usR; dx++ )
+		{
+			d = dx * dx + dy * dy;
+			if( d <= r2 )
+				(LCD_PutPixel(usX + dx, usY + dy, (d > dentro) ? ucBorde : ucRelleno));
+		}
+	}
 }
-
-

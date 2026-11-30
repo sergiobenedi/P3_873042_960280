@@ -49,7 +49,7 @@ El guion da libertad para mejorar apariencia y funcionamiento. Elegidas **[decis
 
 | # | Mejora | Notas |
 |---|--------|-------|
-| M1 | **Pasar turno y fin de partida real** | Boton "Pasar" en el tactil, activo solo si no hay jugada legal; la partida acaba cuando ninguno puede mover (hoy solo acaba con el tablero lleno y no se puede pasar) |
+| M1 | **Pasar turno y fin de partida real** | ✅ en parte (2026-11-30): el humano pasa solo si no tiene jugada y la partida acaba cuando ninguno puede mover. Queda avisar en pantalla de que se ha pasado |
 | M2 | **Marcar las jugadas validas** | Punto gris en cada casilla legal; reutiliza la comprobacion de jugada valida que ya pide A5 |
 | M3 | **Marcador y turno** en el panel derecho | Fichas negras/blancas en directo y a quien le toca, junto al tiempo y el profiling |
 | M4 | **Resaltar la ultima jugada de la maquina** | Recuadro o ficha invertida para ver que ha hecho |
@@ -80,19 +80,52 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 
 - Frame buffers del LCD (`lcd.h`): activo en `0x0C300000` y virtual justo detras, 38.400 B cada uno
   (`LCD_BUF_SIZE` = 320 × 240 / 2) → hasta `0x0C325800`. No chocan con la pila de depuracion de la P2
-  (`0x0C7FE000`, 1200 B). Comprobar en el `.map` que el programa (`.text`/`.data`/`.bss` desde `0x0C000000`)
-  no llega a `0x0C300000` **[verificar en el .map]**.
-- Con flash, el linker script tiene que dar las etiquetas `Image_*` que usa la copia ROM → RAM.
+  (`0x0C7FE000`, 1200 B). Comprobado en el `.map` (2026-11-30): el programa acaba en `0x0C007598` (~30 KB),
+  muy lejos de `0x0C300000`.
+- Con flash, el linker script tiene que dar las etiquetas `Image_*` que usa la copia ROM → RAM. El nuestro ya
+  las define (se ven en el `.map`: `Image_RO_Limit`, `Image_RW_Base`, `Image_ZI_Base/Limit`).
 
-### 2.3 Ficheros (previsto)
+### 2.4 Bugs y malas practicas del material del fabricante (revision del paso 3)
+
+`lcd.c`:
+- `Lcd_Dma_Trans` espera activa `while(ucZdma0Done)` → **quitada** (A1): ahora vuelve al lanzar el DMA y
+  `Zdma0Done` encola `EV_LCD_FIN` (ver §4).
+- `rNCACHBE1` tenia inicio y fin al reves para la disposicion de `lcd.h` (activo **antes** que el virtual):
+  zona no cacheable vacia. **Corregido** (activo → fin del virtual, redondeado a 4 KB). Poco efecto real porque
+  la cache del S3C44B0X es write-through, pero era incorrecto.
+- `LCD_PutPixel` no recorta: un pixel fuera de 0..319 / 0..239 escribe fuera del buffer (negativos: en el
+  buffer activo). Tampoco enmascara el color a 4 bits (`TRANSPARENCY = 0xff` romperia los pixeles vecinos).
+- `Lcd_DisplayString` esta vacia; `Lcd_DisplayChar`, `Lcd_DisplayShort`, `Lcd_Anti_Disp`, `Lcd_DspHz16` y
+  `LcdVirtualToTrue` estan declaradas pero no existen (error de enlace si se usan).
+- `Lcd_DspAscII8x16`: `strlen` en cada vuelta del bucle; un caracter >= 161 (ñ, tildes en Latin-1) corta el
+  resto de la cadena → textos del LCD solo en ASCII.
+- `Lcd_Init` hace `rPDATE &= 0x0e`: el puerto E lo comparte con el tactil (`tp.c` escribe `rPDATE = 0xb8`)
+  → inicializar el tactil **despues** del LCD. Tambien desenmascara `BIT_GLOBAL` por su cuenta.
+- `Lcd_Clr`/`Lcd_Active_Clr` escriben `WHITE` por palabra: solo funciona porque `WHITE = 0`.
+- Comentario de `DW` dice "media palabra" y vale `DMA_Byte`. Avisos de parentesis de la macro `LCD_PutPixel`
+  (la precedencia es correcta) y faltaban `<string.h>`/`<stdlib.h>` (añadidos).
+
+`tp.c` (`S3CEV40/TouchScreen_Test`), no se copia tal cual:
+- RSI de EINT2 con `DelayTime(1000)` ×2, `DelayTime(3000)`, esperas activas al ADC (10 conversiones) y
+  `Uart_Printf`: todo lo que no se puede hacer en una IRQ.
+- `TS_init` machaca `rINTMOD`, `rINTCON`, `rCLKCON` y deja `rINTMSK = ~(GLOBAL|EINT2)`: **enmascara todo lo
+  demas** (botones, timers, DMA).
+- Bug en Y: `240*(Pt[5] - Xmin)/(Ymax - Ymin)` usa `Xmin` en vez de `Ymin`.
+- Calibracion de 2 esquinas por UART con `while(CheckTSP)` en el programa principal. La nuestra: 5 puntos (§4).
+- Borra el pendiente al final de la RSI tras los retardos: no hay antirrebotes real.
+- Lo aprovechable: los valores de `rPDATE` para medir X (`0x68`, AIN1) y Y (`0x98`, AIN0), el de reposo
+  (`0xb8`), `rEXTINT` de EINT2 y `rADCPSR`.
+
+### 2.3 Ficheros
 
 | Fichero | Contenido |
 |---------|-----------|
-| `lcd.c/.h` | Del profesorado. Quitar la espera activa del DMA, añadir solo primitivas genericas |
-| `Bmp.c/.h`, `common/AscII*.c` | Del profesorado (bitmaps y fuentes) |
-| `tp.c/.h` (nuevo) | Tactil: init, RSI EINT2, lectura ADC sin esperas activas en la IRQ, antirrebotes, calibracion |
-| `pantalla.c/.h` (nuevo) | Lo especifico del juego: pantalla inicial, tablero, zoom, parpadeo, tiempos, fin de partida |
-| `eventos.h` | Nuevos ids: `evento_LCD_fin`, toques del tactil… |
+| `lcd.c/.h` | Del profesorado. Sin espera activa del DMA (A1); añadida la primitiva generica `Lcd_Draw_Circle`; quitado `Lcd_Test` |
+| `Bmp.c/.h`, `common/AscII*.c` | Del profesorado (bitmaps y fuentes). `Bmp.c` ya no lo usa nadie (solo lo usaba `Lcd_Test`) |
+| `cola.c/.h` ✅ | Cola de eventos RSI → programa principal |
+| `pantalla.c/.h` ✅ | Lo especifico del juego: bucle de eventos, pantalla inicial, tablero, parpadeo, tiempos, fin. Falta el zoom |
+| `tp.c/.h` (pendiente) | Tactil: init, RSI EINT2, lectura ADC sin esperas activas en la IRQ, antirrebotes, calibracion |
+| `eventos.h` | Nuevos ids: `EV_LCD_FIN`, `EV_PULSACION`, `EV_SUELTA`, `EV_TECLA`, `EV_JUGADA_INVALIDA`; falta el toque |
 | `common/44binit.asm`, linker script | Apartado B |
 
 ---
@@ -105,18 +138,74 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
   parpadeo pasa a la ficha en el LCD (A6). El 8led **se mantiene** y ademas muestra la cuenta atras de los
   3 s de confirmacion (M5) **[decision nuestra, 2026-11-30]**.
 - Indices: la P2 muestra 1-8 en el 8led; la P3 numera **0..7** en el LCD. El 8led pasa tambien a **0..7**
-  **[decision nuestra, 2026-11-30]**.
-- `reversi8()`: falta comprobar que la jugada del usuario es legal (lo pide A5) y el "paso" de turno.
-- `Main`: al acabar la partida no se vuelve a empezar; la P3 pide jugar de nuevo (A8).
-- `lcd.c`: `Lcd_Test` (demo del fabricante) sobra cuando este integrado.
+  **[decision nuestra, 2026-11-30]**. ✅ Hecho en `entrada.c` (2026-11-30): `n` va de 0 a 7 y `SIN_VALOR` (-1)
+  marca que aun no se ha elegido; el teclado sigue con teclas 1-8 y se traduce a 0-7 (`n = tecla - 1`).
+- `reversi8()`: ✅ la jugada del humano se valida (`reversi8_jugada_valida`, la llama `entrada.c` al elegir la
+  columna) y si el humano no tiene ninguna jugada **pasa turno solo**; si luego la maquina tampoco puede, fin
+  (2026-11-30). Hacia falta: con la validacion y sin paso, la partida se quedaria colgada.
+- `Main`: ✅ inicio → (partida → fin) sin fin: se vuelve a jugar (A8) (2026-11-30).
+- `lcd.c`: ✅ `Lcd_Test` quitado (2026-11-30).
 - `.project`/`.cproject` ya renombrados a `P3_873042_960280`.
 
 ---
 
 ## 4. Diseño
 
-Pendiente: maquina de estados de la interfaz (inicio → partida → zoom → parpadeo → fin), gestion de
-`evento_LCD_fin` (marca "pantalla sucia" y repintar al acabar el DMA).
+### 4.1 Arquitectura (paso 5, 2026-11-30)
+
+**Las RSI solo encolan eventos; todo lo demas corre en el programa principal.**
+
+```
+RSI timer0 (antirrebotes) -- EV_PULSACION / EV_SUELTA / EV_TECLA --+
+RSI timer1 (entrada) ------- EV_TIMER1 -----------------------------+
+RSI ZDMA0 (LCD) ------------ EV_LCD_FIN ----------------------------+--> cola.c --> pantalla.c: atender()
+(pendiente) tactil --------- EV_TOQUE ------------------------------+        |-- entrada.c (botones)
+                                                                             +-- pintar + Lcd_Dma_Trans
+```
+
+- `cola.c`: cola circular de 32 eventos (id + dato de 32 bits). Un productor (las RSI, que no se anidan) y un
+  consumidor (Main): `escribir` solo lo cambian las RSI y `leer` solo Main → sin exclusion mutua. Cada
+  evento encolado queda tambien en la pila de depuracion. Si se llena, se descarta y se cuenta en `cola_perdidos`.
+- `entrada.c` (maquina F/C/confirmar de la P2) ya no la llaman las RSI sino `pantalla.c` al sacar los eventos:
+  un solo contexto, sin carreras. Como ahora `guardar_eventos` se llama tambien desde Main, deshabilita las
+  IRQ (bit I del CPSR; Main corre en modo SVC) mientras escribe.
+- `reversi8()` no cambia de forma: donde esperaba la jugada llama a `pantalla_esperar_jugada`, que da vueltas a
+  `atender()` hasta que `entrada` tiene una jugada confirmada.
+- `Main`: `pantalla_inicio(); while (1) { reversi8(); pantalla_fin(); }`.
+
+**`atender()`** (una vuelta del bucle de espera): saca como mucho un evento y lo reparte; si la partida lleva
+un segundo mas, marca la pantalla sucia; si esta sucia **y no hay DMA en curso**, redibuja la pantalla entera
+en el buffer virtual y lanza el DMA.
+
+**A1 (DMA sin espera activa):** `dma_en_curso` se pone a 1 al lanzar y a 0 al sacar `EV_LCD_FIN`. Con un DMA
+en curso no se pinta ni se lanza otro; lo que pida repintar solo deja `sucia = 1` y se pinta, con el estado
+de ese momento, en la primera vuelta tras `EV_LCD_FIN`. No se pierde nada porque se pinta desde el estado,
+no desde una lista de cambios.
+
+**Profiling (A7):** cada vuelta de `atender` mide desde el final de la anterior; si no ha hecho nada (ni
+evento ni pintar) ese tiempo es **espera**. Calculo = tiempo de partida − espera. Lo que hace `reversi8` entre
+dos esperas (jugada del humano, IA, volteos) lo recoge la primera vuelta al volver (`trabajo_pendiente`).
+
+**Modos de `pantalla.c`:**
+
+| Modo | Pantalla | Eventos |
+|------|----------|---------|
+| `MODO_INICIO` | Instrucciones + "Pulsa pantalla o boton" | Pulsacion o tecla → partida nueva |
+| `MODO_PARTIDA` | Tablero + panel (tiempo, calculo) + seleccion de `entrada_seleccion` | A `entrada.c` |
+| `MODO_FIN` | Tablero final + recuadro con resultado | Pulsacion o tecla → partida nueva |
+
+Seleccion con botones (A9): fila elegida en gris claro, casilla en gris oscuro; al confirmar, la ficha
+parpadea en su celda (recuadrada) con el temporizador de la P2 (3 conmutaciones/s, 3 s). Casilla no valida →
+`EV_JUGADA_INVALIDA` y se vuelve a pedir la fila.
+
+Disposicion: celdas de 28 px, tablero en x, y = 12..236 con los numeros 0-7 arriba y a la izquierda; panel
+derecho desde x = 244.
+
+**Falta** (pasos 8-9): `EV_TOQUE` del tactil, un modo de zoom (cuadrantes) y cancelar el parpadeo tocando.
+Para que el tactil reutilice la confirmacion hara falta en `entrada.c` algo como `entrada_proponer(f, c)`
+(saltar a CONFIRMAR con una casilla) y `entrada_cancelar()`.
+
+### 4.2 Decisiones
 
 Decidido **[decision nuestra, 2026-11-30]**:
 
@@ -130,7 +219,8 @@ Decidido **[decision nuestra, 2026-11-30]**:
 - **Repintado**: cada cambio redibuja la **pantalla entera** en el frame buffer desde el estado del juego y
   lanza un DMA. Sin repintados parciales.
 - **Zoom (A5)**: **4 cuadrantes de 4x4**; tocar un cuarto lo amplia.
-- **Turno y color**: como en la P2, sin tocar `reversi8`.
+- **Turno y color**: como en la P2 (humano negras, empieza el humano). `reversi8` solo cambia la espera de la
+  jugada, la validacion y el paso automatico.
 - **Fin de partida (A8)**: recuadro encima del tablero final con ganador, fichas, estadisticas (M6) y
   "Toca la pantalla para jugar de nuevo".
 - **Pila de depuracion** (`lista.c`): se mantiene.
@@ -144,15 +234,19 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
 **Fuera del laboratorio**
 
 1. ✅ Crear el proyecto P3 desde la P2 + biblioteca del LCD. *(2026-11-30)*
-2. ⬜ Importar en Eclipse, añadir `common` a los includes y compilar (`lcd.c` y `Bmp.c` sin integrar).
-3. ⬜ Leer `P6_ARM.pdf`, `lcd.c` y `tp.c` del fabricante; apuntar bugs y malas practicas.
-4. ⬜ Limpieza de la P2 (§3).
-5. ⬜ Quitar la espera activa del DMA (A1) y diseñar la interfaz (§4).
+2. ✅ Importar en Eclipse, añadir `common` a los includes y compilar (`lcd.c` y `Bmp.c` sin integrar). *(2026-11-30)*
+3. ✅ Revisar `lcd.c` y `tp.c` del fabricante: bugs y malas practicas en §2.4. *(2026-11-30)* Queda leer `P6_ARM.pdf`.
+4. ✅ Limpieza de la P2 (§3): 8led a 0..7. *(2026-11-30)* Lo demas de §3 (validar jugada, volver a jugar,
+   quitar `Lcd_Test`) va con A5, A8 y la integracion del LCD.
+5. ✅ Quitar la espera activa del DMA (A1) y diseñar la interfaz (§4): cola de eventos, `pantalla.c` con
+   pantalla inicial, tablero, parpadeo, tiempo, profiling y fin. *(2026-11-30)* Compila y enlaza; **sin probar
+   en placa**: el paso 7 es comprobarlo.
 6. ⬜ Estudiar el arranque desde flash (B1-B5).
 
 **En el laboratorio**
 
-7. ⬜ LCD: pantalla inicial y tablero (A3, A4).
+7. ⬜ LCD: probar en placa la pantalla inicial, el tablero, el parpadeo y el fin jugando con botones
+   (A3, A4, A6, A7, A8). Ajustar posiciones y tamaños si hace falta.
 8. ⬜ Tactil: lectura, antirrebotes y calibracion (A5).
 9. ⬜ Zoom, validacion de jugada, parpadeo y cancelacion (A5, A6).
 10. ⬜ Tiempo de partida, profiling y fin de partida (A7, A8).

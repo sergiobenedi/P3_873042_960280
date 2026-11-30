@@ -7,7 +7,7 @@
 
 /*--- ficheros de cabecera ---*/
 #include "button.h"
-#include "entrada.h"
+#include "cola.h"
 #include "teclado.h"
 #include "timer.h"
 #include "timer2.h"
@@ -154,10 +154,11 @@ void boton_timer0(void)
 		{
 			estado = ENCUESTA;
 			timer0_programar(ENCUESTA_MS);
+			/* P3: no se llama a la entrada desde la RSI: se encola y la atiende el programa principal */
 			if (boton_activo == BOTON_TECLADO)
-				entrada_tecla(valor);
+				cola_encolar(EV_TECLA, valor);
 			else
-				entrada_boton_pulsado(boton_activo);
+				cola_encolar(EV_PULSACION, boton_activo);
 		}
 		else							// T2b: pulso espurio, sin aviso
 		{
@@ -174,10 +175,9 @@ void boton_timer0(void)
 		}
 		else							// T4: soltado
 		{
-			apilar(EV_BOTON_SOLTADO);
 			estado = RETARDO_TRD;
 			timer0_programar(TRD_MS);
-			entrada_boton_soltado(boton_activo);
+			cola_encolar(EV_SUELTA, boton_activo);	// tambien queda en la pila de depuracion
 		}
 		break;
 

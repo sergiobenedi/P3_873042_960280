@@ -2,7 +2,7 @@
 * Fichero:		entrada.c
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		maquina de estados de la entrada de jugada (INICIO, FILA, COLUMNA, CONFIRMAR)
-* Version:	1.0
+* Version:	2.0
 *********************************************************************************************/
 
 /*--- ficheros de cabecera ---*/
@@ -14,10 +14,11 @@
 #include "8led.h"
 #include "led.h"
 #include "teclado.h"
+#include "reversi8_2026.h"
 
 /*--- constantes ---*/
 /* Indices de los simbolos en la tabla Symbol de 8led.c: D8Led_symbol recibe el indice, no el bitmap.
- * Los digitos 1-8 se muestran con su propio valor como indice */
+ * Los digitos 0-7 se muestran con su propio valor como indice (P3: filas y columnas 0..7 como en el LCD) */
 #define SIMBOLO_C		12
 #define SIMBOLO_F		15
 #define SIMBOLO_BLANK	16
@@ -30,22 +31,23 @@
 #define AUTOINC_MS		300		// periodo del autoincremento
 #define PARPADEO_MS		167		// medio periodo del parpadeo: 3 veces por segundo
 #define CONMUTACIONES	18		// 3 s de parpadeo / 167 ms
+#define SIN_VALOR		(-1)	// n antes de la primera pulsacion del izquierdo
 
 /*--- variables globales del modulo ---*/
-/* Solo las tocan las funciones de este modulo, que llaman las RSI (no se anidan) y Main
- * (solo entrada_jugada_lista) */
+/* P3: solo las tocan las funciones de este modulo, que llama siempre el programa principal (pantalla.c,
+ * al sacar los eventos de la cola). Ya no hay RSI de por medio: no hace falta exclusion mutua */
 enum { INICIO, FILA, COLUMNA, CONFIRMAR };
 enum { IZQ_LIBRE, IZQ_ESPERA, IZQ_AUTO };	// boton izquierdo: suelto, esperando los 0,5 s, autoincrementando
 
 static volatile int estado = INICIO;
 static volatile int subestado = IZQ_LIBRE;
-static volatile int n = 0;					// valor elegido (1-8); 0 = aun no se ha pulsado el izquierdo
-static volatile int fila_elegida = 0;		// 1-8
-static volatile int columna_elegida = 0;	// 1-8
+static volatile int n = SIN_VALOR;			// valor elegido (0-7); SIN_VALOR = aun no se ha pulsado el izquierdo
+static volatile int fila_elegida = 0;		// 0-7
+static volatile int columna_elegida = 0;	// 0-7
 static volatile int parpadeos = 0;			// conmutaciones del led que quedan en CONFIRMAR
 static volatile int led_encendido = 0;
 
-/* La jugada la escribe la RSI (indices 0-7) y la lee Main. El aviso se escribe el ultimo */
+/* Jugada confirmada (indices 0-7), pendiente de que la recoja entrada_jugada_lista */
 static volatile int jugada_lista = 0;
 static volatile int jugada_fila = 0;
 static volatile int jugada_columna = 0;
@@ -58,7 +60,7 @@ static void apilar(uint8_t id)
 
 static void siguiente_valor(void)
 {
-	n = n % 8 + 1;
+	n = (n + 1) % 8;			// SIN_VALOR -> 0 -> 1 ... -> 7 -> 0
 	D8Led_symbol(n);
 }
 
@@ -76,18 +78,23 @@ static void volver_a_fila(void)
 {
 	estado = FILA;
 	subestado = IZQ_LIBRE;
-	n = 0;
+	n = SIN_VALOR;
 	D8Led_symbol(SIMBOLO_F);
 }
 
 /* Boton derecho con un valor elegido */
 static void confirmar(void)
 {
-	if (estado == FILA)				// E2
+	if (estado == COLUMNA && !reversi8_jugada_valida(fila_elegida, n))
+	{								// P3 (A5): casilla ocupada o que no voltea: otra fila
+		apilar(EV_JUGADA_INVALIDA);
+		volver_a_fila();
+	}
+	else if (estado == FILA)		// E2
 	{
 		fila_elegida = n;
 		estado = COLUMNA;
-		n = 0;
+		n = SIN_VALOR;
 		D8Led_symbol(SIMBOLO_C);
 	}
 	else							// E3: el 8led sigue mostrando la columna
@@ -113,11 +120,37 @@ static void cancelar(void)
 
 void entrada_inicializar(void)
 {
+	temporizador_entrada_parar();	// P3: tambien al acabar una partida (puede quedar un parpadeo o autoincremento)
+	led_encendido = 0;
+	LED_OFF();
 	estado = INICIO;
 	subestado = IZQ_LIBRE;
-	n = 0;
+	n = SIN_VALOR;
 	jugada_lista = 0;
 	D8Led_symbol(SIMBOLO_BLANK);	// el guion pide el 8led apagado al principio
+}
+
+void entrada_empezar(void)
+{
+	volver_a_fila();
+}
+
+int entrada_seleccion(int *fila, int *columna)
+{
+	*fila = (estado == FILA) ? n : fila_elegida;
+	*columna = (estado == COLUMNA) ? n : columna_elegida;
+
+	switch (estado)
+	{
+	case FILA:
+		return (n == SIN_VALOR) ? SEL_NADA : SEL_FILA;
+	case COLUMNA:
+		return (n == SIN_VALOR) ? SEL_FILA : SEL_CASILLA;
+	case CONFIRMAR:
+		return led_encendido ? SEL_FICHA_ON : SEL_FICHA_OFF;
+	default:
+		return SEL_NADA;
+	}
 }
 
 void entrada_boton_pulsado(int boton)
@@ -136,7 +169,7 @@ void entrada_boton_pulsado(int boton)
 			subestado = IZQ_ESPERA;
 			temporizador_entrada_programar(MANTENIDO_MS, 0);
 		}
-		else if (n != 0)			// derecho: sin valor elegido no hay nada que confirmar
+		else if (n != SIN_VALOR)	// derecho: sin valor elegido no hay nada que confirmar
 			confirmar();
 		break;
 
@@ -164,14 +197,14 @@ void entrada_tecla(int tecla)
 	case COLUMNA:
 		if (tecla == TECLA_OK)
 		{
-			if (n != 0)
+			if (n != SIN_VALOR)
 				confirmar();
 		}
 		else if (tecla == TECLA_NO)
 			volver_a_fila();
-		else						// 1-8
+		else						// teclas 1-8 -> valores 0-7 (el 8led muestra 0-7)
 		{
-			n = tecla;
+			n = tecla - 1;
 			D8Led_symbol(n);
 		}
 		break;
@@ -198,8 +231,6 @@ void entrada_boton_soltado(int boton)
 
 void entrada_temporizador(void)
 {
-	apilar(EV_TIMER1);
-
 	switch (estado)
 	{
 	case FILA:
@@ -222,8 +253,8 @@ void entrada_temporizador(void)
 			temporizador_entrada_parar();
 			led_encendido = 0;
 			LED_OFF();
-			jugada_fila = fila_elegida - 1;			// el juego usa indices 0-7
-			jugada_columna = columna_elegida - 1;
+			jugada_fila = fila_elegida;
+			jugada_columna = columna_elegida;
 			jugada_lista = 1;
 			apilar(EV_JUGADA_CONFIRMADA);
 			volver_a_fila();
@@ -240,8 +271,6 @@ int entrada_jugada_lista(int *fila, int *columna)
 	if (!jugada_lista)
 		return 0;
 
-	/* Sin exclusion mutua: otra jugada necesita varios segundos de botones, no puede
-	 * pisar estos valores entre la lectura y el borrado del aviso */
 	*fila = jugada_fila;
 	*columna = jugada_columna;
 	jugada_lista = 0;

@@ -119,11 +119,11 @@ INT8U LCD_GetPixel(INT16U usX, INT16U usY);
 void Lcd_Init(void);
 void Lcd_Active_Clr(void);
 void Lcd_Clr(void);
-void Lcd_Test(void);
-void Lcd_Dma_Trans(void);
+void Lcd_Dma_Trans(void);	// P3: lanza el DMA y vuelve sin esperar; el fin llega como EV_LCD_FIN
 void LcdVirtualToTrue(void);
 void LcdClrRect(INT16 usLeft, INT16 usTop, INT16 usRight, INT16 usBottom,
                 INT8U ucColor);
+void Lcd_Draw_Circle(INT16 usX, INT16 usY, INT16 usR, INT8U ucRelleno, INT8U ucBorde);	// P3
 void Lcd_Draw_Box(INT16 usLeft, INT16 usTop, INT16 usRight, INT16 usBottom,
                   INT8U ucColor);
 void Lcd_Draw_Line(INT16 usX0, INT16 usY0, INT16 usX1, INT16 usY1,
