@@ -97,6 +97,7 @@ Soporte de placa:
   el apartado B pide cambiar `44binit.asm` (y el linker script) para arrancar desde la flash.
 - [emulador/](emulador/) — arranque para el modo emulador (`init_b_2026.asm`, linker script propio).
 - `Debug/`, `Placa/` — salida de compilacion de Eclipse. Generado, no va al repo.
+- [scripts/jugar.py](scripts/jugar.py) — juega una partida entera en la placa por GDB (necesita OpenOCD y el programa cargado; instrucciones en su cabecera).
 
 ## Convenciones del codigo base
 
