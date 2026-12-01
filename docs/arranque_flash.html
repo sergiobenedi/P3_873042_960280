@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arranque desde flash</title>
+<style>
+:root { --fondo:#f6f5f1; --caja:#fff; --texto:#1d1d1b; --suave:#66645e; --linea:#d9d6cd;
+  --flash:#b45309; --ram:#0f766e; --aviso:#b91c1c; --vacio:#ebe8e0; }
+@media (prefers-color-scheme: dark) { :root { --fondo:#161614; --caja:#1f1f1c; --texto:#ecebe6; --suave:#a3a199;
+  --linea:#38372f; --flash:#f59e0b; --ram:#2dd4bf; --aviso:#f87171; --vacio:#2a2a25; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--fondo); color:var(--texto); font:16px/1.55 system-ui, sans-serif; }
+main { max-width:860px; margin:0 auto; padding:24px 16px 64px; }
+h1 { margin:0 0 4px; } h2 { margin:40px 0 12px; border-bottom:2px solid var(--linea); padding-bottom:4px; }
+p.sub { color:var(--suave); margin-top:0; }
+code, pre { font-family:Consolas, monospace; font-size:.9em; }
+pre { background:var(--caja); border:1px solid var(--linea); border-radius:6px; padding:10px 12px; overflow-x:auto; }
+.caja { background:var(--caja); border:1px solid var(--linea); border-radius:8px; padding:16px; }
+.mem { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:12px 0; }
+.mem h3 { margin:0 0 6px; font-size:1rem; }
+.flash h3 { color:var(--flash); } .ram h3 { color:var(--ram); }
+.blq { border:1px solid var(--linea); border-radius:4px; padding:6px 8px; margin-bottom:4px; background:var(--vacio);
+  display:flex; justify-content:space-between; gap:8px; font-size:.85rem; min-height:36px; align-items:center; }
+.flash .blq.lleno { border-left:6px solid var(--flash); background:var(--caja); }
+.ram .blq.lleno { border-left:6px solid var(--ram); background:var(--caja); }
+.blq.pc { outline:3px solid var(--texto); font-weight:700; }
+.blq.pc span:first-child::before { content:"PC ▶ "; }
+.estado { font-size:.9rem; margin:0 0 8px; }
+.nav { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--linea); background:var(--caja); color:var(--texto); cursor:pointer; }
+button:disabled { opacity:.4; cursor:default; }
+button.punto { padding:4px 10px; } button.punto[aria-current="step"] { background:var(--texto); color:var(--caja); }
+table { border-collapse:collapse; width:100%; font-size:.9rem; }
+.tabla { overflow-x:auto; }
+td, th { border:1px solid var(--linea); padding:6px 8px; text-align:left; vertical-align:top; }
+details { background:var(--caja); border:1px solid var(--linea); border-radius:8px; padding:10px 14px; margin-bottom:8px; }
+summary { cursor:pointer; font-weight:600; }
+.trampa { border-left:6px solid var(--aviso); }
+label { display:block; margin:4px 0; }
+@media (max-width:600px) { .mem { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Arrancar el Reversi desde la flash</h1>
+<p class="sub">Paso 6 (B1-B5) y cómo probarlo. Direcciones de la compilación del 01/12/2026: cambiarán al añadir código.</p>
+
+<h2>El problema en cuatro frases</h2>
+<div class="caja">
+<p>El programa está <b>enlazado para la RAM</b> (<code>0x0C000000</code>): todas las direcciones absolutas apuntan allí.
+Al encender, el procesador empieza en <code>0x00000000</code>, que es la <b>flash</b>.
+Sin PC no hay nadie que configure la RAM ni que copie el programa.
+Así que el propio <code>ResetHandler</code> tiene que hacerlo: <b>configurar la memoria → copiar → saltar</b>.</p>
+<p>Hoy, al depurar, eso lo hace openOCD con <code>monitor reset init</code> (el «script que se ejecutaba al conectarse»):
+watchdog, reloj y controlador de memoria. Después <code>load</code> escribe el programa en RAM.</p>
+</div>
+
+<h2>El arranque, paso a paso</h2>
+<p class="sub">Usad los botones o las flechas ← → del teclado.</p>
+<div class="caja">
+  <div class="nav" id="puntos"></div>
+  <h3 id="titulo"></h3>
+  <div id="texto" aria-live="polite"></div>
+  <p class="estado" id="estado"></p>
+  <div class="mem">
+    <div class="flash"><h3>Flash (0x00000000)</h3><div id="flash"></div></div>
+    <div class="ram"><h3>RAM (0x0C000000)</h3><div id="ram"></div></div>
+  </div>
+  <div class="nav"><button id="ant">← Anterior</button><button id="sig">Siguiente →</button></div>
+</div>
+
+<h2>Qué se coge del ejemplo y dónde va</h2>
+<p>Ejemplo: <code>04_practica3/S3CEV40/common/44binit_flash.s</code>. Abridlo junto a <code>common/44binit.asm</code>.</p>
+<div class="tabla"><table>
+<tr><th></th><th>En el ejemplo</th><th>En el nuestro</th></tr>
+<tr><td>B2 · memoria</td><td>Líneas 256-262 y los datos <code>SMRDATA</code> (384-426)</td><td><code>SMRDATA</code> ya lo tenemos (línea 375). Cambia cómo se lee.</td></tr>
+<tr><td>B3 · copia y salto</td><td>Líneas 264-278</td><td>No existe.</td></tr>
+<tr><td>B4 · dónde</td><td>Tras apagar interrupciones y fijar relojes, antes de las pilas</td><td>Donde están hoy las líneas 254-260</td></tr>
+<tr><td>B5 · quitar</td><td>—</td><td>Las líneas 254-260 originales</td></tr>
+<tr><td>Lo demás</td><td>Pilas, tabla de IRQ, datos a cero…</td><td><b>No copiar</b>: ya lo hace el nuestro.</td></tr>
+</table></div>
+<p><b>Linker script: no hay que tocarlo.</b> Según <code>ProgramFlash.txt</code>, el ejemplo de «copiar de flash a RAM» usa
+<code>ram_ice.ld</code>, equivalente a nuestro <code>common/ld_script.ld</code>. <code>flash.ld</code> es para ejecutar <i>desde</i> la flash.</p>
+
+<h2>Trampas</h2>
+<details class="trampa"><summary>1. El borrado de variables del ejemplo está mal</summary>
+<p>Carga <code>Image_ZI_Base</code> donde debería cargar <code>Image_ZI_Limit</code>, compara la base consigo misma y no pone nada a cero.
+El nuestro está bien: no lo sustituyáis.</p></details>
+<details class="trampa"><summary>2. Con el código nuevo, depurar en RAM puede dejar de funcionar</summary>
+<p>El ejemplo lee <code>SMRDATA</code> y el programa <b>de la flash</b> aunque se esté ejecutando en RAM. Tras un <code>load</code>,
+el bucle de copia machacaría vuestro programa con lo que haya en la flash (la demo, o una versión vieja), y el controlador
+de memoria se cargaría con basura.</p>
+<p>Remedio (el guion no lo pide): mirar los bits altos de <code>pc</code> y, si ya se está en <code>0x0C……</code>,
+saltarse la configuración de memoria y la copia.</p></details>
+<details class="trampa"><summary>3. <code>reset init</code> esconde los fallos</summary>
+<p>Configura la memoria antes de que se ejecute vuestro código, así que un B2 mal hecho parecería correcto.
+Para probar el arranque desde flash usad <code>monitor reset halt</code>, y la prueba definitiva es apagar y encender sin cables.</p></details>
+
+<h2>Preguntas para comprobar que se entiende</h2>
+<p class="sub">Contestad en voz alta antes de abrir cada una.</p>
+<details><summary>¿Por qué <code>b ResetHandler</code> funciona en la flash si se enlazó para la RAM?</summary>
+<p><code>b</code> y <code>bl</code> son relativos al PC: saltan «tantos bytes más allá», estén donde estén.</p></details>
+<details><summary>¿Por qué el ejemplo escribe <code>SMRDATA-0xc000000</code>?</summary>
+<p><code>SMRDATA</code> vale <code>0x0C0006D8</code> (dirección de RAM). La RAM aún no está configurada ni copiada; los datos están en la flash, en <code>0x6D8</code>.</p></details>
+<details><summary>¿Por qué la memoria se configura antes de copiar?</summary>
+<p>La copia escribe en la RAM, y la RAM no responde bien hasta que el controlador (ancho de bus, tiempos, refresco) está programado.</p></details>
+<details><summary>En el bucle de copia, ¿qué son <code>r0</code>, <code>r1</code> y <code>r3</code>?</summary>
+<p><code>r0</code>: origen (flash, empieza en 0). <code>r1</code>: destino (<code>Image_RO_Base</code>). <code>r3</code>: fin (<code>Image_ZI_Limit</code>).
+El sufijo <code>cc</code> hace que se ejecute mientras <code>r1 &lt; r3</code>. Se copian código, datos y constantes (y de más, la zona que luego se pone a cero).</p></details>
+<details><summary>¿Qué pasa si se quita el <code>ldr pc,=…</code>?</summary>
+<p>Los saltos siguientes son relativos, así que se seguiría ejecutando en la flash. Aunque pareciera funcionar (los datos sí apuntan a RAM),
+iría más lento y no cumpliría B7. <code>ldr pc,=etiqueta</code> carga la dirección <b>absoluta</b>, la de RAM.</p></details>
+<details><summary>El vector de IRQ está en la flash (<code>0x18</code>). ¿Cómo llega la interrupción a la RAM?</summary>
+<p>Salta (relativo) a <code>HandlerIRQ</code>, que lee la tabla en <code>0x0C7FFF18</code>. Allí <code>ResetHandler</code> guardó la dirección de <code>IsrIRQ</code>, que es de RAM.</p></details>
+<details><summary>Ejercicio: ¿coinciden <code>SMRDATA</code> y lo que configura openOCD?</summary>
+<p>Comparad con <code>conf_mem_cont</code> en <code>ECLIPSE/openocd-0.7.0/scripts/board/embest_s3cev40.cfg</code>. Los 13 valores son idénticos:</p>
+<pre>11110102 00000600 00007FFC 00007FFC 00007FFC 00007FFC 00007FFC
+00018000 00018000 00860459 00000010 00000020 00000020</pre>
+<p>Van de <code>0x01C80000</code> a <code>0x01C80030</code>; <code>ldmia</code>/<code>stmia</code> los mueve de golpe con <code>r1-r13</code>.</p></details>
+
+<h2>Cómo probarlo, de menos a más riesgo</h2>
+<p class="sub">En PowerShell, desde la raíz del proyecto.</p>
+
+<h3>1. En el PC, sin placa</h3>
+<pre>cs-make -C Placa all
+arm-none-eabi-nm -n Placa/P3_873042_960280.elf | Select-String 'ResetHandler|SMRDATA|Image_'
+arm-none-eabi-objcopy -O binary Placa/P3_873042_960280.elf Placa/P3_873042_960280.bin
+(Get-Item Placa/P3_873042_960280.bin).Length
+arm-none-eabi-objdump -d Placa/P3_873042_960280.elf | Select-String '&lt;ResetHandler&gt;:' -Context 0,50</pre>
+<label><input type="checkbox"> El tamaño es <code>Image_RW_Limit − 0x0C000000</code> (hoy 37452 bytes).</label>
+<label><input type="checkbox"> La dirección con la que se lee <code>SMRDATA</code> es <code>0x00000…</code>, no <code>0x0C…</code>.</label>
+<label><input type="checkbox"> Hay una carga en <code>pc</code> con una dirección <code>0x0C…</code> después del bucle de copia.</label>
+
+<h3>2. En placa, en RAM como siempre</h3>
+<label><input type="checkbox"> Cargar con gdb o Eclipse y jugar: todo igual que antes (aquí salta la trampa 2).</label>
+
+<h3>3. Grabar la flash</h3>
+<p><b>Antes</b>, bajad <code>backup_flash.bin</code> de Moodle. Con openOCD y gdb conectados, guardad además lo que hay ahora:</p>
+<pre>monitor dump_image antes.bin 0x0 0x200000</pre>
+<p>Después cerrad openOCD y grabad (comando del guion, aún sin probar por nosotros):</p>
+<pre>&amp; ..\..\ECLIPSE\openocd-0.7.0\bin\openocd-0.7.0.exe -s ..\..\ECLIPSE\openocd-0.7.0\scripts -f test\arm-fdi-ucm.cfg -c "program Placa/P3_873042_960280.bin 0x00000000"</pre>
+<label><input type="checkbox"> Apagar, quitar el JTAG, encender: aparece la pantalla inicial y se juega.</label>
+
+<h3>4. Ver el arranque desde la flash (B7)</h3>
+<p>Con openOCD arrancado, en otra terminal. <b>Sin</b> <code>load</code> y <b>sin</b> <code>reset init</code>:</p>
+<pre>arm-none-eabi-gdb Placa\P3_873042_960280.elf -ex "target remote localhost:3333" -ex "monitor reset halt" -ex flushregs</pre>
+<p>Dentro de gdb:</p>
+<pre>p/x $pc               # 0x0
+si                    # paso a paso; ver con: x/4i $pc
+hbreak InitStacks     # en flash solo valen breakpoints hardware (hay 2)
+continue
+p/x $pc               # 0x0c00....  ya estamos en RAM
+x/13wx 0x01c80000     # registros del controlador = SMRDATA
+compare-sections      # la RAM coincide con el .elf
+hbreak Main
+continue</pre>
+<label><input type="checkbox"> <code>pc</code> empieza en flash y pasa a <code>0x0C…</code>.</label>
+<label><input type="checkbox"> <code>compare-sections</code> dice que todo coincide.</label>
+<p>Al terminar la demo: restaurar <code>backup_flash.bin</code> (B8).</p>
+</main>
+
+<script>
+// Zonas de la imagen: [nombre, direccion en flash, direccion en RAM]
+const zonas = [
+  ['Vectores', '0x0000', '0x0C000000'], ['ResetHandler', '0x0430', '0x0C000430'], ['InitStacks', '0x04F4', '0x0C0004F4'],
+  ['SMRDATA', '0x06D8', '0x0C0006D8'], ['Main y resto del código', '…0x7A6F', '…0x0C007A6F'],
+  ['.data y .rodata', '0x7A70-0x924B', '0x0C007A70'], ['.bss (variables a 0)', '—', '0x0C00924C-942F']];
+// ram: 0 sin configurar, 1 configurada (basura), 2 copiada, 3 copiada y .bss a cero
+const pasos = [
+  { t:'Encendido', pc:['f',0], ram:0, x:'El PC vale <code>0x00000000</code>. Se ejecuta <code>b ResetHandler</code> desde la flash.' },
+  { t:'Watchdog, interrupciones y reloj', pc:['f',1], ram:0, x:'Ya está en nuestro <code>44binit.asm</code>: apaga el watchdog, enmascara las interrupciones y programa el PLL.' },
+  { t:'B2 · Configurar el controlador de memoria', pc:['f',1], ram:1, usa:3, x:'Lee 13 palabras de <code>SMRDATA</code> <b>en la flash</b> y las escribe a partir de <code>0x01C80000</code>. La RAM ya responde, pero contiene basura.' },
+  { t:'B3 · Copiar de flash a RAM', pc:['f',1], ram:2, x:'Bucle palabra a palabra: de la dirección 0 a <code>Image_RO_Base</code>, hasta <code>Image_ZI_Limit</code>. El código sigue ejecutándose en la flash.' },
+  { t:'B3 · Saltar a la RAM', pc:['r',1], ram:2, x:'<code>ldr pc,=etiqueta</code> carga una dirección absoluta <code>0x0C…</code>. La instrucción siguiente ya se ejecuta en RAM.' },
+  { t:'Pilas y tabla de interrupciones', pc:['r',2], ram:2, x:'Código que ya teníamos: <code>InitStacks</code> y la dirección de <code>IsrIRQ</code> en la tabla.' },
+  { t:'Datos a cero', pc:['r',1], ram:3, x:'La copia de <code>.data</code> no hace nada (<code>Image_RO_Limit == Image_RW_Base</code>: ya se copió). Se pone <code>.bss</code> a cero.' },
+  { t:'Main', pc:['r',4], ram:3, x:'<code>BL Main</code>. A partir de aquí, el Reversi funciona como siempre.' }];
+const estados = ['RAM: sin configurar', 'RAM: configurada, contenido basura', 'RAM: programa copiado', 'RAM: programa copiado y .bss a cero'];
+const $ = id => document.getElementById(id);
+let n = 0;
+
+function columna(lado, p) {
+  $(lado).innerHTML = '';
+  zonas.forEach(([nombre, df, dr], i) => {
+    const enFlash = lado === 'flash';
+    const lleno = enFlash ? i < 6 : (p.ram === 3 || (p.ram === 2 && i < 6));
+    const d = document.createElement('div');
+    d.className = 'blq' + (lleno ? ' lleno' : '') + (p.pc[0] === lado[0] && p.pc[1] === i ? ' pc' : '');
+    let etiqueta = lleno ? nombre : (enFlash ? '(no está en el binario)' : (p.ram ? 'basura' : '?'));
+    if (enFlash && p.usa === i) etiqueta += ' ◀ se lee';
+    d.innerHTML = '<span></span><code></code>';
+    d.firstChild.textContent = etiqueta;
+    d.lastChild.textContent = enFlash ? df : dr;
+    $(lado).appendChild(d);
+  });
+}
+
+function pintar() {
+  const p = pasos[n];
+  $('titulo').textContent = (n + 1) + '. ' + p.t;
+  $('texto').innerHTML = p.x;
+  $('estado').textContent = estados[p.ram] + ' · Ejecutando en ' + (p.pc[0] === 'f' ? 'FLASH' : 'RAM');
+  columna('flash', p); columna('ram', p);
+  $('ant').disabled = n === 0; $('sig').disabled = n === pasos.length - 1;
+  [...$('puntos').children].forEach((b, i) => b.setAttribute('aria-current', i === n ? 'step' : 'false'));
+}
+function ir(i) { n = Math.max(0, Math.min(pasos.length - 1, i)); pintar(); }
+
+pasos.forEach((p, i) => {
+  const b = document.createElement('button');
+  b.className = 'punto'; b.textContent = i + 1; b.title = p.t; b.onclick = () => ir(i);
+  $('puntos').appendChild(b);
+});
+$('ant').onclick = () => ir(n - 1);
+$('sig').onclick = () => ir(n + 1);
+addEventListener('keydown', e => { if (e.key === 'ArrowLeft') ir(n - 1); if (e.key === 'ArrowRight') ir(n + 1); });
+pintar();
+</script>
+</body>
+</html>
