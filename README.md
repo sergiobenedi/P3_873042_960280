@@ -44,6 +44,24 @@ Toolchain: Eclipse + ARM Sourcery GCC + openOCD (JTAG).
 
 7. Las configuraciones de depuracion (`*.launch`) no van al repo: crearlas de nuevo en Eclipse para la P3.
 
+## Sin Eclipse (linea de comandos)
+
+Eclipse esta en `..\..\ECLIPSE\` (no en `C:\Program Files\EclipseARM`); la toolchain ya esta en el PATH.
+Desde la raiz del proyecto, en PowerShell:
+
+- Compilar (usa los makefiles que genera Eclipse en `Placa/`): `cs-make -C Placa all` (y `cs-make -C Placa clean`).
+- Si se añade o quita un fichero fuente hay que regenerar esos makefiles: compilar una vez en Eclipse o,
+  **con Eclipse cerrado** (bloquea el workspace), build headless:
+  `& ..\..\ECLIPSE\eclipse\eclipsec.exe -nosplash -application org.eclipse.cdt.managedbuilder.core.headlessbuild -data .. -build P3_873042_960280/Placa`
+- openOCD (equivale a `OpenOCD_P3.launch`):
+  `& ..\..\ECLIPSE\openocd-0.7.0\bin\openocd-0.7.0.exe -s ..\..\ECLIPSE\openocd-0.7.0\scripts -f test\arm-fdi-ucm.cfg`
+- Cargar y depurar en la placa (otra terminal; equivale a `HW_P3_873042_960280.launch`):
+  `arm-none-eabi-gdb Placa\P3_873042_960280.elf -ex "target remote localhost:3333" -ex "monitor reset init" -ex load`
+  y despues `continue`, `break`, `x/32xw 0x0C7FE000` (pila de depuracion)...
+- Todo lo anterior empaquetado (con `--json` y REPL): `cli-anything-eclipse` (harness en `..\..\ECLIPSE\agent-harness`,
+  ver su README). P. ej. `cli-anything-eclipse build all`, `build regen`, `openocd start`, `board load`, `board pila`,
+  `board break reversi8_2026.c:150 -p fila --then next` (breakpoint: pila, args, locales y registros).
+
 ## Estructura
 
 Heredado de la P2 (adaptado a la P3, ver PRACTICA3.md §4):
