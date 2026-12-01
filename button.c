@@ -36,15 +36,10 @@
 #define TRD_MS		100		// retardo de rebote de depresion
 #define ENCUESTA_MS	50		// periodo de muestreo del boton mientras esta pulsado
 
-/* El teclado (opcional) usa la misma maquina antirrebotes que los pulsadores. Solo se atiende una
- * entrada a la vez: mientras dura la maquina se enmascaran todas, asi el timer0 nunca se comparte.
+/* El teclado (opcional) no pasa por la maquina antirrebotes: una tecla repetida por un rebote no
+ * cambia nada en entrada_tecla (fija el valor, OK sin valor o NO otra vez no hacen nada).
  * En el modo de test de rebotes el teclado no se habilita */
 #define USAR_TECLADO	(TECLADO && !TEST_REBOTES)
-#if USAR_TECLADO
-#define LINEAS_ENTRADA	(BIT_EINT4567 | BIT_EINT1)
-#else
-#define LINEAS_ENTRADA	BIT_EINT4567
-#endif
 
 /* declaracion de funcion que es rutina de servicio de interrupcion
  * https://gcc.gnu.org/onlinedocs/gcc/ARM-Function-Attributes.html */
@@ -88,22 +83,17 @@ static void apilar(uint8_t id)
 	guardar_eventos(id, timer2_leer());
 }
 
-/* Distinto de 0 mientras la entrada activa esta pulsada. Pulsadores: estan a 0 en PDATG (pull-up).
- * Teclado: devuelve la tecla escaneada (las no habilitadas cuentan como no pulsadas) */
+/* Distinto de 0 mientras el boton activo esta pulsado: estan a 0 en PDATG (pull-up) */
 static int boton_pulsado(void)
 {
-#if USAR_TECLADO
-	if (boton_activo == BOTON_TECLADO)
-		return teclado_leer();
-#endif
 	return !(rPDATG & ((boton_activo == BOTON_IZQ) ? PIN_IZQ : PIN_DER));
 }
 
-/* T1 (comun a pulsadores y teclado): ESPERANDO -> RETARDO_TRP */
+/* T1: ESPERANDO -> RETARDO_TRP */
 static void empezar_retardo_trp(int boton, uint8_t evento)
 {
 	boton_activo = boton;
-	rINTMSK |= LINEAS_ENTRADA;		// los rebotes (y las demas entradas) ya no interrumpen
+	rINTMSK |= BIT_EINT4567;		// los rebotes (y el otro boton) ya no interrumpen
 	apilar(evento);
 	estado = RETARDO_TRP;
 	timer0_programar(TRP_MS);
@@ -129,36 +119,34 @@ void Eint4567_ISR(void)
 }
 
 #if USAR_TECLADO
-/* Una tecla del teclado matricial pone a 0 su columna -> flanco de bajada en EINT1. No se escanea
- * aqui: la tecla se lee al acabar trp, ya sin rebotes */
+/* Una tecla del teclado matricial pone a 0 su columna -> flanco de bajada en EINT1. Se escanea aqui
+ * mismo, sin antirrebotes: cada rebote (al pulsar o al soltar) puede volver a encolar la misma tecla,
+ * que no cambia nada (ver USAR_TECLADO). Un escaneo en mitad de un rebote da TECLA_NINGUNA y se ignora */
 static void Eint1_ISR(void)
 {
-	if (estado == ESPERANDO)
-		empezar_retardo_trp(BOTON_TECLADO, EV_TECLADO);
+	int tecla = teclado_leer();
 
-	rI_ISPC = BIT_EINT1;
+	apilar(EV_TECLADO);
+	if (tecla != TECLA_NINGUNA)
+		cola_encolar(EV_TECLA, tecla);
+
+	rI_ISPC = BIT_EINT1;		// despues del escaneo: el propio escaneo vuelve a activar EINT1
 }
 #endif
 
 /* T2a, T2b, T3, T4 y T5: la llama la RSI del timer0 cada vez que vence un retardo */
 void boton_timer0(void)
 {
-	int valor;
-
 	switch (estado)
 	{
 	case RETARDO_TRP:
 		apilar(EV_TIMER0);
-		valor = boton_pulsado();
-		if (valor)						// T2a: pulsacion confirmada
+		if (boton_pulsado())			// T2a: pulsacion confirmada
 		{
 			estado = ENCUESTA;
 			timer0_programar(ENCUESTA_MS);
 			/* P3: no se llama a la entrada desde la RSI: se encola y la atiende el programa principal */
-			if (boton_activo == BOTON_TECLADO)
-				cola_encolar(EV_TECLA, valor);
-			else
-				cola_encolar(EV_PULSACION, boton_activo);
+			cola_encolar(EV_PULSACION, boton_activo);
 		}
 		else							// T2b: pulso espurio, sin aviso
 		{
@@ -181,12 +169,12 @@ void boton_timer0(void)
 		}
 		break;
 
-	case RETARDO_TRD:					// T5: reactivar los pulsadores (y el teclado)
+	case RETARDO_TRD:					// T5: reactivar los pulsadores
 		apilar(EV_FIN_TRD);
 		estado = ESPERANDO;
-		rEXTINTPND = PND_IZQ | PND_DER;		// primero borrar los rebotes de la suelta (y los EINT1
-		rI_ISPC    = LINEAS_ENTRADA;		// que provoca el propio escaneo del teclado)...
-		rINTMSK   &= ~(LINEAS_ENTRADA);		// ...y solo despues desenmascarar
+		rEXTINTPND = PND_IZQ | PND_DER;		// primero borrar los rebotes de la suelta...
+		rI_ISPC    = BIT_EINT4567;
+		rINTMSK   &= ~(BIT_EINT4567);		// ...y solo despues desenmascarar
 		break;
 
 	default:							// ESPERANDO: aviso del timer0 que no esperabamos

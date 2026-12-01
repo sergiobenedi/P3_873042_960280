@@ -21,6 +21,7 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 | Fecha | Quién | Horas | Pasos | Qué |
 |-------|-------|-------|-------|-----|
 | 2026-11-30 | Sergio | ? | 2-5 | Revisión de `lcd.c`/`tp.c`, DMA sin espera activa, 8led a 0..7, cola de eventos y `pantalla.c` |
+| 2026-12-01 | Sergio | ? | 3, 13 | Línea de comandos, teclado sin antirrebotes, `P6_ARM.pdf` leído, marcador y turno (M3), tiempos del panel |
 
 ---
 
@@ -75,7 +76,42 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 - [ ] Paso 7 (laboratorio): probar en placa la pantalla inicial, el tablero, la selección, el parpadeo, el tiempo, el profiling y el fin jugando con botones. Ajustar posiciones si hace falta.
 - [ ] Comprobar en placa que el 8led enseña 0 en la primera pulsación del botón izquierdo y que la jugada cae en la casilla elegida.
 - [ ] En Eclipse, refrescar el proyecto (F5) para que vea `cola.c` y `pantalla.c`.
-- [ ] Leer `P6_ARM.pdf`.
+- [x] Leer `P6_ARM.pdf`.
+
+### 2026-12-01 — Marcador y turno, tiempos del panel y teclado sin antirrebotes (Pasos 3 y 13)
+
+**Quién / dónde:** Sergio · (lugar por confirmar)
+
+**Hecho:**
+- Documentado cómo compilar, lanzar openOCD y depurar sin Eclipse (`CLAUDE.md` / `README.md`); a la carga con gdb se añade `flushregs`.
+- El teclado matricial (opcional) deja de pasar por la máquina antirrebotes: se escanea en la RSI de EINT1.
+- Paso 3 cerrado: `P6_ARM.pdf` leído.
+- M3: marcador (fichas negras y blancas) y turno en el panel derecho.
+- Tiempo de partida en formato mm:ss.
+- Corregido «Calculo»: ya no crece mientras el usuario piensa.
+- Compila. **Sin probar en placa** el panel nuevo ni los tiempos.
+
+**Ficheros tocados:** `button.c/.h` y `teclado.h` (teclado en la RSI de EINT1, fuera `BOTON_TECLADO`), `pantalla.c` (`reloj8x16`, `contar_fichas`, panel con marcador y turno, nuevo cálculo del profiling), `CLAUDE.md`, `README.md`, `PRACTICA3.md`, `MEMORIA_NOTAS.md`.
+
+**Datos / medidas** `[MED]`:
+- Tamaño del programa: 37.340 B de `.text`, 108 B de `.data` y 480 B de `.bss`.
+
+**Decisiones de diseño** `[LCD]`:
+- **Teclado sin antirrebotes:** una tecla repetida por un rebote no cambia nada en `entrada_tecla` (fija el mismo valor; OK sin valor o NO otra vez no hacen nada). La máquina del timer0 queda solo para los pulsadores.
+- **Profiling (A7):** en vez de restar la espera al tiempo total, se acumula el tiempo de las vueltas de `atender` que trabajan (un evento o un repintado por un cambio), más lo que calcula `reversi8` entre esperas y tras la última jugada. El repintado que solo avanza el reloj no cuenta.
+- **Turno:** en pantalla es siempre el del humano, porque la máquina responde en el acto. Verlo cambiar exigiría una pausa con temporizador antes de su jugada (no se ha hecho).
+
+**Problemas y solución** `[PROB]`:
+- Problema: «Calculo» subía cada segundo sin tocar nada, porque cada avance del reloj redibujaba la pantalla entera y ese tiempo contaba como cálculo → Solución: ese repintado se excluye del profiling.
+
+**Para la memoria:**
+- `[MED]` Qué entra en el profiling: IA, volteos, validación y repintados por cambios en la partida; no la espera del usuario ni el repintado del reloj.
+- `[LCD]` Panel derecho: tiempo (mm:ss), cálculo (ms), marcador y turno.
+
+**Pendiente para la próxima sesión:**
+- [ ] Paso 6: estudiar el arranque desde la flash (B1-B5).
+- [ ] Paso 7 (laboratorio): probar en placa lo del 30/11 y además el panel (posiciones, mm:ss, marcador, turno) y los valores de «Calculo».
+- [ ] Probar en placa el teclado sin antirrebotes.
 
 ---
 

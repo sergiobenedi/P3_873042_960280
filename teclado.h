@@ -21,7 +21,7 @@ enum {
 
 /*--- declaracion de funciones visibles del modulo teclado.c/teclado.h ---*/
 /* Escanea las 4 filas y devuelve la tecla pulsada (1-8, TECLA_OK, TECLA_NO o TECLA_NINGUNA).
- * Efecto colateral: al poner a 0 la fila de la tecla pulsada se vuelve a activar EINT1 */
+ * Efecto colateral: al poner a 0 la fila de la tecla pulsada se vuelve a activar EINT1 (borrarla despues) */
 int teclado_leer(void);
 
 #endif /* _TECLADO_H_ */

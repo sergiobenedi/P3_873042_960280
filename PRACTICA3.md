@@ -51,7 +51,7 @@ El guion da libertad para mejorar apariencia y funcionamiento. Elegidas **[decis
 |---|--------|-------|
 | M1 | **Pasar turno y fin de partida real** | ✅ en parte (2026-11-30): el humano pasa solo si no tiene jugada y la partida acaba cuando ninguno puede mover. Queda avisar en pantalla de que se ha pasado |
 | M2 | **Marcar las jugadas validas** | Punto gris en cada casilla legal; reutiliza la comprobacion de jugada valida que ya pide A5 |
-| M3 | **Marcador y turno** en el panel derecho | Fichas negras/blancas en directo y a quien le toca, junto al tiempo y el profiling |
+| M3 | **Marcador y turno** en el panel derecho | ✅ (2026-12-01): fichas negras/blancas y turno, junto al tiempo y el profiling. La maquina responde en el acto, asi que en pantalla el turno es siempre el del humano |
 | M4 | **Resaltar la ultima jugada de la maquina** | Recuadro o ficha invertida para ver que ha hecho |
 | M5 | **8led y LEDs de apoyo** | 8led: cuenta atras de los 3 s de confirmacion; un LED encendido mientras la maquina calcula |
 | M6 | **Estadisticas al final de la partida** | N.º de jugadas, tiempo medio de calculo de la maquina y duracion de la partida |
@@ -132,7 +132,7 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 
 ## 3. Lo que sobra o hay que cambiar del codigo de la P2
 
-- `teclado.c/.h` y la rama `BOTON_TECLADO` de `button.c` / `entrada_tecla` de `entrada.c`: opcional de la P2,
+- `teclado.c/.h` y la RSI de EINT1 de `button.c` / `entrada_tecla` de `entrada.c`: opcional de la P2,
   la P3 no lo pide. **Se deja tal cual** hasta preguntarle al profesor **[decision nuestra, 2026-11-30]**.
 - `entrada.c`: la entrada F/C con el 8led pasa a ser una de las dos formas de jugar; la confirmacion con
   parpadeo pasa a la ficha en el LCD (A6). El 8led **se mantiene** y ademas muestra la cuenta atras de los
@@ -182,9 +182,11 @@ en curso no se pinta ni se lanza otro; lo que pida repintar solo deja `sucia = 1
 de ese momento, en la primera vuelta tras `EV_LCD_FIN`. No se pierde nada porque se pinta desde el estado,
 no desde una lista de cambios.
 
-**Profiling (A7):** cada vuelta de `atender` mide desde el final de la anterior; si no ha hecho nada (ni
-evento ni pintar) ese tiempo es **espera**. Calculo = tiempo de partida − espera. Lo que hace `reversi8` entre
-dos esperas (jugada del humano, IA, volteos) lo recoge la primera vuelta al volver (`trabajo_pendiente`).
+**Profiling (A7):** cada vuelta de `atender` mide desde el final de la anterior y solo suma al **calculo** si ha
+trabajado (atender un evento o repintar por un cambio). El repintado que solo avanza el reloj **no cuenta**: si
+no, el calculo creceria cada segundo mientras el usuario piensa. Lo que hace `reversi8` entre dos esperas
+(jugada del humano, IA, volteos) lo suma la primera vuelta al volver (`trabajo_pendiente`) o, tras la ultima
+jugada, `pantalla_fin`. El tiempo de partida se muestra en mm:ss.
 
 **Modos de `pantalla.c`:**
 
@@ -199,7 +201,7 @@ parpadea en su celda (recuadrada) con el temporizador de la P2 (3 conmutaciones/
 `EV_JUGADA_INVALIDA` y se vuelve a pedir la fila.
 
 Disposicion: celdas de 28 px, tablero en x, y = 12..236 con los numeros 0-7 arriba y a la izquierda; panel
-derecho desde x = 244.
+derecho desde x = 244 (tiempo, calculo, marcador y turno).
 
 **Falta** (pasos 8-9): `EV_TOQUE` del tactil, un modo de zoom (cuadrantes) y cancelar el parpadeo tocando.
 Para que el tactil reutilice la confirmacion hara falta en `entrada.c` algo como `entrada_proponer(f, c)`
@@ -215,7 +217,7 @@ Decidido **[decision nuestra, 2026-11-30]**:
 - **Lectura del tactil**: la RSI de EINT2 solo encola el toque; el antirrebotes con timer (como los botones)
   lanza las conversiones del ADC y las lee en pasos cortos, sin esperas activas.
 - **Profiling (A7)**: cuenta todo lo que no es esperar un evento (IA, volteos, validar jugada y pintar el
-  frame buffer).
+  frame buffer), salvo el repintado que solo avanza el reloj (2026-12-01).
 - **Repintado**: cada cambio redibuja la **pantalla entera** en el frame buffer desde el estado del juego y
   lanza un DMA. Sin repintados parciales.
 - **Zoom (A5)**: **4 cuadrantes de 4x4**; tocar un cuarto lo amplia.
@@ -235,7 +237,7 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
 
 1. ✅ Crear el proyecto P3 desde la P2 + biblioteca del LCD. *(2026-11-30)*
 2. ✅ Importar en Eclipse, añadir `common` a los includes y compilar (`lcd.c` y `Bmp.c` sin integrar). *(2026-11-30)*
-3. ✅ Revisar `lcd.c` y `tp.c` del fabricante: bugs y malas practicas en §2.4. *(2026-11-30)* Queda leer `P6_ARM.pdf`.
+3. ✅ Revisar `lcd.c` y `tp.c` del fabricante: bugs y malas practicas en §2.4. *(2026-11-30)* `P6_ARM.pdf` leido (2026-12-01).
 4. ✅ Limpieza de la P2 (§3): 8led a 0..7. *(2026-11-30)* Lo demas de §3 (validar jugada, volver a jugar,
    quitar `Lcd_Test`) va con A5, A8 y la integracion del LCD.
 5. ✅ Quitar la espera activa del DMA (A1) y diseñar la interfaz (§4): cola de eventos, `pantalla.c` con

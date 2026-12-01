@@ -56,11 +56,11 @@ Desde la raiz del proyecto, en PowerShell:
 - openOCD (equivale a `OpenOCD_P3.launch`):
   `& ..\..\ECLIPSE\openocd-0.7.0\bin\openocd-0.7.0.exe -s ..\..\ECLIPSE\openocd-0.7.0\scripts -f test\arm-fdi-ucm.cfg`
 - Cargar y depurar en la placa (otra terminal; equivale a `HW_P3_873042_960280.launch`):
-  `arm-none-eabi-gdb Placa\P3_873042_960280.elf -ex "target remote localhost:3333" -ex "monitor reset init" -ex load`
+  `arm-none-eabi-gdb Placa\P3_873042_960280.elf -ex "target remote localhost:3333" -ex "monitor reset init" -ex flushregs -ex load`
   y despues `continue`, `break`, `x/32xw 0x0C7FE000` (pila de depuracion)...
 - Todo lo anterior empaquetado (con `--json` y REPL): `cli-anything-eclipse` (harness en `..\..\ECLIPSE\agent-harness`,
   ver su README). P. ej. `cli-anything-eclipse build all`, `build regen`, `openocd start`, `board load`, `board pila`,
-  `board break reversi8_2026.c:150 -p fila --then next` (breakpoint: pila, args, locales y registros).
+  `board break reversi8_2026.c:150 -p f -p c --then next` (breakpoint: pila, args, locales y registros).
 
 ## Estructura
 
@@ -72,7 +72,7 @@ Heredado de la P2 (adaptado a la P3, ver PRACTICA3.md §4):
 - [reversi8_thumb.asm](reversi8_thumb.asm) — `color_ficha_thumb` (Thumb).
 - [led.c](led.c) / [.h](led.h) — los 2 LEDs de la placa.
 - [8led.c](8led.c) / [.h](8led.h) — display de 8 segmentos.
-- [button.c](button.c) / [.h](button.h) — pulsadores por EINT6-7 y maquina antirrebotes con timer0 (tambien atiende el teclado por EINT1). Encola `EV_PULSACION` / `EV_SUELTA` / `EV_TECLA`.
+- [button.c](button.c) / [.h](button.h) — pulsadores por EINT6-7 y maquina antirrebotes con timer0; el teclado por EINT1 se escanea en su RSI, sin antirrebotes (una tecla repetida no cambia nada). Encola `EV_PULSACION` / `EV_SUELTA` / `EV_TECLA`.
 - [teclado.c](teclado.c) / [.h](teclado.h) — teclado matricial (opcional de la P2; la P3 no lo pide, ver PRACTICA3.md §3).
 - [timer.c](timer.c) / [.h](timer.h) — timer0 de un disparo (antirrebotes) y temporizador de la entrada (timer1/timer2), que encola `EV_TIMER1`.
 - [entrada.c](entrada.c) / [.h](entrada.h) — maquina de estados de la entrada de jugada con botones y 8led (0..7). En la P3 la llama `pantalla.c` desde el programa principal, nunca una RSI.
@@ -82,7 +82,7 @@ Heredado de la P2 (adaptado a la P3, ver PRACTICA3.md §4):
 Nuevo de la P3:
 
 - [cola.c](cola.c) / [.h](cola.h) — cola de eventos de las RSI al programa principal (32 huecos, sin exclusion mutua: un productor y un consumidor).
-- [pantalla.c](pantalla.c) / [.h](pantalla.h) — lo especifico del juego en el LCD: bucle de eventos (`atender`), repintado de la pantalla entera por DMA, pantalla inicial, tablero, parpadeo, tiempo, profiling y fin. Falta el tactil y el zoom.
+- [pantalla.c](pantalla.c) / [.h](pantalla.h) — lo especifico del juego en el LCD: bucle de eventos (`atender`), repintado de la pantalla entera por DMA, pantalla inicial, tablero, parpadeo, tiempo, profiling, marcador y turno, y fin. Falta el tactil y el zoom.
 
 Del material del profesorado (`LCD_2026`):
 

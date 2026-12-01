@@ -42,7 +42,7 @@ static int trabajo_pendiente = 0;	// la proxima vuelta de atender cuenta como ca
 static unsigned int t_partida = 0;	// inicio de la partida
 static unsigned int t_fin = 0;		// fin de la partida: congela el panel en MODO_FIN
 static unsigned int t_anterior = 0;	// fin de la vuelta anterior de atender
-static unsigned int espera_us = 0;	// tiempo de la partida esperando eventos (sin calcular ni pintar)
+static unsigned int calculo_us = 0;	// tiempo de la partida calculando y pintando (sin esperas ni reloj)
 static unsigned int segundos_pintados = 0;
 
 /*--- dibujo ---*/
@@ -151,32 +151,66 @@ static void pintar_tablero(void)
 	}
 }
 
-/* A7: tiempo total de la partida y tiempo de calculo (todo lo que no es esperar un evento) */
+/* segundos en formato mm:ss (timer2 desborda a los ~71 min: bastan dos cifras) */
+static void reloj8x16(int x, int y, unsigned int s)
+{
+	char txt[6] = "00:00";
+
+	txt[0] += s / 600 % 10;
+	txt[1] += s / 60 % 10;
+	txt[3] += s % 60 / 10;
+	txt[4] += s % 10;
+	texto8x16(x, y, txt);
+}
+
+static void contar_fichas(int *negras, int *blancas)
+{
+	int f, c;
+
+	*negras = *blancas = 0;
+	for (f = 0; f < 8; f++)
+		for (c = 0; c < 8; c++)
+		{
+			if (reversi8_casilla(f, c) == FICHA_NEGRA)
+				(*negras)++;
+			else if (reversi8_casilla(f, c) == FICHA_BLANCA)
+				(*blancas)++;
+		}
+}
+
+/* Panel derecho. A7: tiempo total de la partida y tiempo de calculo. M3: marcador y turno */
 static void pintar_panel(void)
 {
 	unsigned int total = ((modo == MODO_FIN) ? t_fin : timer2_leer()) - t_partida;
+	int negras, blancas;
 
 	texto6x8(X_PANEL, 10, "Tiempo");
-	numero8x16(X_PANEL, 22, total / US_POR_S, " s");
-	texto6x8(X_PANEL, 56, "Calculo");
-	numero8x16(X_PANEL, 68, (total - espera_us) / US_POR_MS, " ms");
+	reloj8x16(X_PANEL, 22, total / US_POR_S);
+	texto6x8(X_PANEL, 50, "Calculo");
+	numero8x16(X_PANEL, 62, calculo_us / US_POR_MS, " ms");
+
+	contar_fichas(&negras, &blancas);
+	texto6x8(X_PANEL, 98, "Marcador");
+	Lcd_Draw_Circle(X_PANEL + RADIO, 122, RADIO, BLACK, BLACK);
+	numero8x16(X_PANEL + 28, 114, negras, "");
+	Lcd_Draw_Circle(X_PANEL + RADIO, 150, RADIO, WHITE, BLACK);
+	numero8x16(X_PANEL + 28, 142, blancas, "");
+
+	if (modo == MODO_PARTIDA)	// solo se pinta esperando al humano: la maquina responde en el acto
+	{
+		texto6x8(X_PANEL, 180, "Turno");
+		Lcd_Draw_Circle(X_PANEL + RADIO, 204, RADIO, BLACK, BLACK);
+		texto8x16(X_PANEL + 28, 196, "Tu");
+	}
 }
 
 /* A8: recuadro con el resultado encima del tablero final */
 static void pintar_fin(void)
 {
-	int f, c, negras = 0, blancas = 0;
+	int negras, blancas;
 	char txt[32];
 
-	for (f = 0; f < 8; f++)
-		for (c = 0; c < 8; c++)
-		{
-			if (reversi8_casilla(f, c) == FICHA_NEGRA)
-				negras++;
-			else if (reversi8_casilla(f, c) == FICHA_BLANCA)
-				blancas++;
-		}
-
+	contar_fichas(&negras, &blancas);
 	LcdClrRect(24, 72, 224, 176, WHITE);
 	Lcd_Draw_Box(24, 72, 224, 176, BLACK);
 	Lcd_Draw_Box(26, 74, 222, 174, BLACK);
@@ -232,47 +266,49 @@ static void tratar(uint8_t id, uint32_t dato)
 }
 
 /* Una vuelta del bucle de espera: un evento como mucho y, si hace falta y el DMA esta libre, repintar.
- * Profiling (A7): cada vuelta mide desde el final de la anterior; si no ha hecho nada cuenta como
- * espera. Lo que pasa fuera (reversi8 calculando) lo cuenta la primera vuelta al volver
- * (trabajo_pendiente), asi que acaba en el tiempo de calculo */
+ * Profiling (A7): cada vuelta mide desde el final de la anterior y solo suma al calculo si ha
+ * trabajado: atender un evento o repintar por un cambio. El repintado que solo avanza el reloj no
+ * cuenta (si no, el calculo creceria mientras el usuario piensa). Lo que pasa fuera (reversi8
+ * calculando) lo suma la primera vuelta al volver (trabajo_pendiente) o pantalla_fin */
 static void atender(void)
 {
 	uint8_t id;
 	uint32_t dato;
 	unsigned int ahora, segundos;
 	int trabajo = trabajo_pendiente;
+	int reloj = 0;				// ha cambiado el segundo y no se ha pintado
 
 	trabajo_pendiente = 0;
 	if (cola_desencolar(&id, &dato))
 	{
 		tratar(id, dato);
-		trabajo = 1;
+		if (id != EV_LCD_FIN)
+			trabajo = 1;
 	}
 
 	if (modo == MODO_PARTIDA)		// el tiempo de partida se repinta cada segundo
 	{
 		segundos = (timer2_leer() - t_partida) / US_POR_S;
-		if (segundos != segundos_pintados)
-		{
-			segundos_pintados = segundos;
-			sucia = 1;
-		}
+		reloj = (segundos != segundos_pintados);
 	}
 
-	/* A1: nunca se pinta ni se lanza un DMA con otro en curso. Lo pendiente no se pierde: sucia
-	 * sigue a 1 y se pinta, con el estado de ese momento, cuando llegue EV_LCD_FIN */
-	if (sucia && !dma_en_curso)
+	/* A1: nunca se pinta ni se lanza un DMA con otro en curso. Lo pendiente no se pierde: sucia y
+	 * el segundo sin pintar se mantienen y se pinta, con el estado de ese momento, tras EV_LCD_FIN */
+	if ((sucia || reloj) && !dma_en_curso)
 	{
+		if (sucia)
+			trabajo = 1;
 		sucia = 0;
+		if (reloj)
+			segundos_pintados = segundos;
 		pintar();
 		dma_en_curso = 1;
 		Lcd_Dma_Trans();
-		trabajo = 1;
 	}
 
 	ahora = timer2_leer();
-	if (modo == MODO_PARTIDA && !trabajo)
-		espera_us += ahora - t_anterior;
+	if (modo == MODO_PARTIDA && trabajo)
+		calculo_us += ahora - t_anterior;
 	t_anterior = ahora;
 }
 
@@ -288,7 +324,7 @@ static void esperar_pulsacion(int nuevo_modo)
 
 	modo = MODO_PARTIDA;
 	t_partida = t_anterior = timer2_leer();
-	espera_us = 0;
+	calculo_us = 0;
 	segundos_pintados = 0;
 	entrada_empezar();				// 8led = F: pide la fila
 }
@@ -317,5 +353,6 @@ void pantalla_esperar_jugada(int *fila, int *columna)
 void pantalla_fin(void)
 {
 	t_fin = timer2_leer();
+	calculo_us += t_fin - t_anterior;	// lo calculado por reversi8 tras la ultima jugada
 	esperar_pulsacion(MODO_FIN);
 }
