@@ -94,7 +94,7 @@ Soporte de placa:
 
 - [common/](common/) — soporte de placa suministrado (`44b.h`, `44blib.*`, `44binit.asm`,
   script de arranque, linker script). **No modificar salvo indicacion explicita.** Excepcion de la P3:
-  el apartado B pide cambiar `44binit.asm` (y el linker script) para arrancar desde la flash.
+  el apartado B pide cambiar `44binit.asm` para arrancar desde la flash (el linker script no cambia).
 - [emulador/](emulador/) — arranque para el modo emulador (`init_b_2026.asm`, linker script propio).
 - `Debug/`, `Placa/` — salida de compilacion de Eclipse. Generado, no va al repo.
 - [scripts/jugar.py](scripts/jugar.py) — juega una partida entera en la placa por GDB (necesita OpenOCD y el programa cargado; instrucciones en su cabecera).
@@ -109,7 +109,7 @@ Soporte de placa:
 
 ## Estado
 
-- Pasos 1-5 hechos (2026-11-30): LCD integrado con cola de eventos y `pantalla.c`, jugando con botones. Compila y enlaza; **sin probar en placa** (paso 7). Falta el tactil, el zoom y la flash.
+- Pasos 1-5 hechos (2026-11-30): LCD integrado con cola de eventos y `pantalla.c`, jugando con botones. Compila y enlaza. Arranque desde flash hecho y comprobado en placa (pasos 6 y 12, 2026-12-01/02): `44binit.asm` copia el programa a RAM. Panel, tiempos y teclado **sin repasar en placa** (paso 7). Falta el tactil, el zoom y restaurar `backup_flash.bin` tras la demo (B8).
 - Plan, lo que sobra de la P2 y paso a paso: [PRACTICA3.md](PRACTICA3.md).
 - Cuaderno de sesiones: [MEMORIA_NOTAS.md](MEMORIA_NOTAS.md). Cuando se pida "apuntalo", añadir
   una entrada con la plantilla de su §3 y una fila en el registro de horas.
@@ -118,5 +118,5 @@ Soporte de placa:
 
 Fuera del repo, en `../../04_practica3/` (acceso directo `P3_DOCUMENTACION`): guion `PH_practica3_2026.pdf`,
 `LCD - Touch Screen/` (guion del LCD `P6_ARM.pdf` y ejemplo `LCD_2026`) y `S3CEV40/` (ejemplos del fabricante:
-`TouchScreen_Test`, `Flash_Test`, `common/44binit_flash.s`, `common/flash.ld`).
+`TouchScreen_Test`, `Flash_Test`, `common/44binit_flash.s`, `common/ram_ice.ld`).
 Resumida en [PRACTICA3.md](PRACTICA3.md) para no releer los PDFs.

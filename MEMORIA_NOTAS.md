@@ -21,7 +21,8 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 | Fecha | Quién | Horas | Pasos | Qué |
 |-------|-------|-------|-------|-----|
 | 2026-11-30 | Sergio | ? | 2-5 | Revisión de `lcd.c`/`tp.c`, DMA sin espera activa, 8led a 0..7, cola de eventos y `pantalla.c` |
-| 2026-12-01 | Sergio | ? | 3, 13 | Línea de comandos, teclado sin antirrebotes, `P6_ARM.pdf` leído, marcador y turno (M3), tiempos del panel |
+| 2026-12-01 | Sergio | ? | 3, 6, 13 | Línea de comandos, teclado sin antirrebotes, `P6_ARM.pdf` leído, marcador y turno (M3), tiempos del panel, `jugar.py`, arranque desde flash (B2-B6) |
+| 2026-12-02 | Sergio | ? | 6, 12 | Arranque desde flash comprobado con gdb (B7) |
 
 ---
 
@@ -78,7 +79,7 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 - [ ] En Eclipse, refrescar el proyecto (F5) para que vea `cola.c` y `pantalla.c`.
 - [x] Leer `P6_ARM.pdf`.
 
-### 2026-12-01 — Marcador y turno, tiempos del panel y teclado sin antirrebotes (Pasos 3 y 13)
+### 2026-12-01 — Marcador y turno, tiempos del panel, teclado sin antirrebotes y estudio de la flash (Pasos 3, 6 y 13)
 
 **Quién / dónde:** Sergio · (lugar por confirmar)
 
@@ -90,11 +91,19 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 - Tiempo de partida en formato mm:ss.
 - Corregido «Calculo»: ya no crece mientras el usuario piensa.
 - Compila. **Sin probar en placa** el panel nuevo ni los tiempos.
+- Script `scripts/jugar.py`: juega una partida entera en la placa por GDB (lee el tablero y mete la jugada en la cola de eventos).
+- Paso 6: página de estudio `docs/arranque_flash.html` (arranque paso a paso, qué copiar del ejemplo, preguntas y pruebas).
+- Corregida la documentación: el ejemplo de «copiar de flash a RAM» usa `ram_ice.ld`, no `flash.ld`.
+- Descargado de Moodle el ejemplo de flash con `backup_flash.bin` (`04_practica3/Flash-20261201/`).
+- B2-B5 implementados en `common/44binit.asm`: configuración de memoria con `SMRDATA` leído de la flash, copia a RAM y salto; si ya se ejecuta en RAM se salta todo. Compila y se genera el `.bin`. Capturas en `docs/capturas/`.
+- En placa: cargado en RAM con gdb y, después, **grabado en la flash** (B6, `Verified OK`). Al apagar y encender sin JTAG **arranca y funciona**. Falta ver el arranque con gdb (B7).
 
-**Ficheros tocados:** `button.c/.h` y `teclado.h` (teclado en la RSI de EINT1, fuera `BOTON_TECLADO`), `pantalla.c` (`reloj8x16`, `contar_fichas`, panel con marcador y turno, nuevo cálculo del profiling), `CLAUDE.md`, `README.md`, `PRACTICA3.md`, `MEMORIA_NOTAS.md`.
+**Ficheros tocados:** `button.c/.h` y `teclado.h` (teclado en la RSI de EINT1, fuera `BOTON_TECLADO`), `pantalla.c` (`reloj8x16`, `contar_fichas`, panel con marcador y turno, nuevo cálculo del profiling), `scripts/jugar.py` (nuevo), `docs/arranque_flash.html` (nuevo), `docs/capturas/` (nuevo), `common/44binit.asm` (arranque desde flash), `CLAUDE.md`, `README.md`, `PRACTICA3.md`, `MEMORIA_NOTAS.md`.
 
 **Datos / medidas** `[MED]`:
 - Tamaño del programa: 37.340 B de `.text`, 108 B de `.data` y 480 B de `.bss`.
+- Con el arranque desde flash: 37.396 B de `.text` (`.data` y `.bss` igual); binario de 37.508 B (`Image_RW_Limit` = `0x0C009284`); `SMRDATA` en el desplazamiento `0x70C` y `EnRAM` en `0x0C0004C0`.
+- Grabación de la flash (SST, `0x00bf 0x2782`): 40.960 B escritos en 1,46 s (27,4 KiB/s); 37.508 B verificados en 0,12 s. Carga en RAM por JTAG: 37.504 B a 98 KB/s. Una vez cada una.
 
 **Decisiones de diseño** `[LCD]`:
 - **Teclado sin antirrebotes:** una tecla repetida por un rebote no cambia nada en `entrada_tecla` (fija el mismo valor; OK sin valor o NO otra vez no hacen nada). La máquina del timer0 queda solo para los pulsadores.
@@ -103,15 +112,46 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 
 **Problemas y solución** `[PROB]`:
 - Problema: «Calculo» subía cada segundo sin tocar nada, porque cada avance del reloj redibujaba la pantalla entera y ese tiempo contaba como cálculo → Solución: ese repintado se excluye del profiling.
+- Problema: openOCD fallaba con `unable to claim usb device` → ya había otro openOCD abierto desde Eclipse ocupando el JTAG → Solución: usar ese o cerrarlo antes de abrir otro.
+
+**Estudio del arranque desde la flash** `[FLASH]`:
+- Nuestro `ld_script.ld` equivale a `ram_ice.ld`: no hay que cambiarlo. Los 13 valores de `SMRDATA` coinciden con los que configura openOCD en `reset init`.
+- Del ejemplo solo se cogen la configuración de memoria, la copia a RAM y el salto. Su borrado de `.bss` está mal (usa `Image_ZI_Base` por `Image_ZI_Limit`); el nuestro está bien.
+- Riesgo (sin probar): depurando en RAM, el código del ejemplo leería `SMRDATA` y el programa de la flash. Remedio: saltarse esa parte si `pc` ya está en `0x0C……`.
+- Para probar el arranque desde flash: `monitor reset halt`, no `reset init` (que ya configura la memoria y ocultaría fallos).
 
 **Para la memoria:**
 - `[MED]` Qué entra en el profiling: IA, volteos, validación y repintados por cambios en la partida; no la espera del usuario ni el repintado del reloj.
 - `[LCD]` Panel derecho: tiempo (mm:ss), cálculo (ms), marcador y turno.
 
 **Pendiente para la próxima sesión:**
-- [ ] Paso 6: estudiar el arranque desde la flash (B1-B5).
+- [x] Flash: comprobar el arranque con gdb (B7), hecho el 02/12.
+- [ ] Flash: restaurar `backup_flash.bin` tras la demo (B8).
 - [ ] Paso 7 (laboratorio): probar en placa lo del 30/11 y además el panel (posiciones, mm:ss, marcador, turno) y los valores de «Calculo».
 - [ ] Probar en placa el teclado sin antirrebotes.
+
+### 2026-12-02 — Arranque desde la flash comprobado con gdb (Pasos 6 y 12)
+
+**Quién / dónde:** Sergio · (lugar por confirmar)
+
+**Hecho:**
+- B7: con `monitor reset halt` el `pc` vale `0x0` (flash); un breakpoint hardware en `EnRAM` salta en `0x0C0004C0` (ya en RAM) y después se llega a `Main`.
+- Con eso quedan hechos los pasos 6 y 12 (B1-B7). Falta B8: restaurar `backup_flash.bin` tras la demo.
+
+**Ficheros tocados:** `docs/capturas/` (captura nueva), `PRACTICA3.md`, `CLAUDE.md`, `README.md` (estado), `MEMORIA_NOTAS.md`.
+
+**Datos / medidas** `[FLASH]`:
+- `compare-sections` en `EnRAM`: `.text` (`0x0C000000`-`0x0C007AA8`), `.data` (`…7AA8`-`…7B14`) y `.rodata` (`…7B18`-`…9284`) coinciden con el `.elf`: la copia ROM → RAM es exacta.
+- Registros del controlador de memoria (`0x01C80000`-`0x01C80030`) = los 13 valores de `SMRDATA`, sin que `reset init` haya configurado nada.
+
+**Para la memoria:**
+- `[FLASH]` Arranque en `0x0`: `ResetHandler` desactiva el watchdog y las interrupciones, programa reloj y controlador de memoria (`SMRDATA` se lee de la flash restando `0x0C000000`), copia la imagen de la flash a `0x0C000000` y salta a `EnRAM` con `ldr pc,=EnRAM`. Si ya se ejecuta en RAM (depurando) se salta todo eso.
+- `[FLASH]` Comprobación: `monitor reset halt` (no `reset init`, que ya configura la memoria), breakpoint hardware en `EnRAM`, `compare-sections` y volcado de los registros del controlador. Capturas en `docs/capturas/`.
+
+**Pendiente para la próxima sesión:**
+- [ ] Restaurar `backup_flash.bin` tras la demo (B8).
+- [ ] Paso 7 (laboratorio): repasar en placa el panel, los tiempos y el teclado (ver 01/12).
+- [ ] Pasos 8-9: pantalla táctil, calibración y zoom.
 
 ---
 

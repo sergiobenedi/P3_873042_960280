@@ -254,10 +254,28 @@ ResetHandler:
     #****************************************************
     #*	Set memory control registers					* 	
     #****************************************************
-    ldr	    r0,=SMRDATA
+        and     r0,pc,#0xff000000   /* donde se esta ejecutando? */
+    cmp     r0,#0x0c000000      /* en RAM (depurando): saltar todo esto */
+    beq     EnRAM
+
+    /* controlador de memoria; SMRDATA todavia esta en la flash */
+    ldr     r0,=(SMRDATA-0x0c000000)
     ldmia   r0,{r1-r13}
-    ldr	    r0,=0x01c80000  	/* BWSCON Address */
+    ldr     r0,=0x01c80000      /* BWSCON */
     stmia   r0,{r1-r13}
+
+    /* copiar el programa de la flash (0x0) a la RAM */
+    ldr     r0,=0x0
+    ldr     r1,=Image_RO_Base
+    ldr     r3,=Image_ZI_Limit
+LoopRw:
+    cmp     r1,r3
+    ldrcc   r2,[r0],#4
+    strcc   r2,[r1],#4
+    bcc     LoopRw
+
+    ldr     pc,=EnRAM           /* salto a la copia en RAM */
+EnRAM:
 
     #;****************************************************
     #;*	Initialize stacks								* 

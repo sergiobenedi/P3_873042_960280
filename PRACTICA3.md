@@ -34,7 +34,7 @@ Libertad para mejorar apariencia y funcionamiento.
 
 | # | Que hay que hacer | ¿Necesita placa? |
 |---|-------------------|------------------|
-| B1 | Estudiar el ejemplo de Moodle (aqui: `S3CEV40/common/44binit_flash.s` + `flash.ld`) | No |
+| B1 | Estudiar el ejemplo de Moodle (aqui: `S3CEV40/common/44binit_flash.s` + `ram_ice.ld`; `flash.ld` es para ejecutar desde la flash) | No |
 | B2 | Identificar el codigo que **inicializa el controlador de memoria** (instrucciones + datos `SMRDATA`) | No |
 | B3 | Identificar la **copia ROM → RAM** (usa etiquetas del linker script: `Image_RO_Limit`, `Image_RW_Base`, `Image_ZI_Base/Limit`) y entender que hace con ellas | No |
 | B4 | Añadir esos codigos a **nuestro** `44binit.asm`, en `ResetHandler` tras desactivar las interrupciones (mismo sitio que en el ejemplo) | No |
@@ -83,7 +83,8 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
   (`0x0C7FE000`, 1200 B). Comprobado en el `.map` (2026-11-30): el programa acaba en `0x0C007598` (~30 KB),
   muy lejos de `0x0C300000`.
 - Con flash, el linker script tiene que dar las etiquetas `Image_*` que usa la copia ROM → RAM. El nuestro ya
-  las define (se ven en el `.map`: `Image_RO_Limit`, `Image_RW_Base`, `Image_ZI_Base/Limit`).
+  las define (se ven en el `.map`: `Image_RO_Limit`, `Image_RW_Base`, `Image_ZI_Base/Limit`) y equivale al
+  `ram_ice.ld` del ejemplo (`ProgramFlash.txt`, caso «copiar de flash a RAM»): **no hay que cambiarlo**.
 
 ### 2.4 Bugs y malas practicas del material del fabricante (revision del paso 3)
 
@@ -126,7 +127,7 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 | `pantalla.c/.h` ✅ | Lo especifico del juego: bucle de eventos, pantalla inicial, tablero, parpadeo, tiempos, fin. Falta el zoom |
 | `tp.c/.h` (pendiente) | Tactil: init, RSI EINT2, lectura ADC sin esperas activas en la IRQ, antirrebotes, calibracion |
 | `eventos.h` | Nuevos ids: `EV_LCD_FIN`, `EV_PULSACION`, `EV_SUELTA`, `EV_TECLA`, `EV_JUGADA_INVALIDA`; falta el toque |
-| `common/44binit.asm`, linker script | Apartado B |
+| `common/44binit.asm` | Apartado B (el linker script no cambia) |
 
 ---
 
@@ -243,7 +244,7 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
 5. ✅ Quitar la espera activa del DMA (A1) y diseñar la interfaz (§4): cola de eventos, `pantalla.c` con
    pantalla inicial, tablero, parpadeo, tiempo, profiling y fin. *(2026-11-30)* Compila y enlaza; **sin probar
    en placa**: el paso 7 es comprobarlo.
-6. ⬜ Estudiar el arranque desde flash (B1-B5).
+6. ✅ Estudiar el arranque desde flash (B1-B5): en `common/44binit.asm`, y si ya se ejecuta en RAM se salta todo. *(2026-12-01)*
 
 **En el laboratorio**
 
@@ -253,7 +254,7 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
 9. ⬜ Zoom, validacion de jugada, parpadeo y cancelacion (A5, A6).
 10. ⬜ Tiempo de partida, profiling y fin de partida (A7, A8).
 11. ⬜ Jugar con botones y tactil (A9).
-12. ⬜ Grabar en flash y arrancar sin PC (B6, B7).
+12. ✅ Grabar en flash y arrancar sin PC (B6, B7). *(B6 y arranque sin PC 2026-12-01; B7 con gdb 2026-12-02)* Falta B8 (restaurar el backup tras la demo, paso 14).
 
 **Opcional (cuando este lo obligatorio)**
 
@@ -290,7 +291,7 @@ de la P2 (`memoria/md2eupt.py`, `portada.py`, `generar.ps1`, `recursos/`) se pue
 | `04_practica3/LCD - Touch Screen/P6_ARM.pdf` | Funcionamiento del LCD y su controlador |
 | `04_practica3/LCD - Touch Screen/LCD_2026/` | Ejemplo del LCD (origen de `lcd.c`, `Bmp.c`, fuentes) |
 | `04_practica3/S3CEV40/TouchScreen_Test/` | Ejemplo del tactil del fabricante (`tp.c`, EINT2 + ADC) |
-| `04_practica3/S3CEV40/common/44binit_flash.s`, `flash.ld`, `ProgramFlash.txt` | Ejemplo de arranque desde flash (SMRDATA, copia ROM → RAM) |
+| `04_practica3/S3CEV40/common/44binit_flash.s`, `ram_ice.ld`, `ProgramFlash.txt` | Ejemplo de arranque desde flash (SMRDATA, copia ROM → RAM) |
 | `04_practica3/S3CEV40/Flash_Test/`, `LCD_Test/`, `DMA_Test/` | Otros ejemplos del fabricante (consulta) |
 | `00_entorno/GuiaEntorno.pdf` | Eclipse + openOCD |
 | `01_documentacion/manuales/placa_S3C44B0X/` | Manual del S3C44B0X (LCD, ZDMA, ADC, memoria) |
