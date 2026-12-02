@@ -20,9 +20,9 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 
 | Fecha | Quién | Horas | Pasos | Qué |
 |-------|-------|-------|-------|-----|
-| 2026-11-30 | Sergio | ? | 2-5 | Revisión de `lcd.c`/`tp.c`, DMA sin espera activa, 8led a 0..7, cola de eventos y `pantalla.c` |
-| 2026-12-01 | Sergio | ? | 3, 6, 13 | Línea de comandos, teclado sin antirrebotes, `P6_ARM.pdf` leído, marcador y turno (M3), tiempos del panel, `jugar.py`, arranque desde flash (B2-B6) |
-| 2026-12-02 | Sergio | ? | 6, 12 | Arranque desde flash comprobado con gdb (B7) |
+| 2026-11-30 | Sergio y Pablo | 2 (9:00-11:00) | 2-5 | Revisión de `lcd.c`/`tp.c`, DMA sin espera activa, 8led a 0..7, cola de eventos y `pantalla.c` |
+| 2026-12-01 | Sergio y Pablo | 2 (9:00-11:00) | 3, 6, 13 | Línea de comandos, teclado sin antirrebotes, `P6_ARM.pdf` leído, marcador y turno (M3), tiempos del panel, `jugar.py`, arranque desde flash (B2-B6) |
+| 2026-12-02 | Sergio | 2 (9:00-11:00) | 6, 8, 9, 11, 12 | Arranque desde flash comprobado con gdb (B7), pantalla táctil (lectura, antirrebotes y calibración de 5 puntos), zoom y jugada con el dedo, y flash regrabada con la versión nueva |
 
 ---
 
@@ -32,7 +32,7 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 
 ### 2026-11-30 — Revisión del material, DMA sin espera activa e interfaz con eventos (Pasos 2-5)
 
-**Quién / dónde:** Sergio · casa (sin placa)
+**Quién / dónde:** Sergio y Pablo · de 9:00 a 11:00 (2 h) · casa (sin placa)
 
 **Hecho:**
 - Paso 2: proyecto importado en Eclipse y compilado.
@@ -81,7 +81,7 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 
 ### 2026-12-01 — Marcador y turno, tiempos del panel, teclado sin antirrebotes y estudio de la flash (Pasos 3, 6 y 13)
 
-**Quién / dónde:** Sergio · (lugar por confirmar)
+**Quién / dónde:** Sergio y Pablo · de 9:00 a 11:00 (2 h) · (lugar por confirmar)
 
 **Hecho:**
 - Documentado cómo compilar, lanzar openOCD y depurar sin Eclipse (`CLAUDE.md` / `README.md`); a la carga con gdb se añade `flushregs`.
@@ -130,28 +130,63 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 - [ ] Paso 7 (laboratorio): probar en placa lo del 30/11 y además el panel (posiciones, mm:ss, marcador, turno) y los valores de «Calculo».
 - [ ] Probar en placa el teclado sin antirrebotes.
 
-### 2026-12-02 — Arranque desde la flash comprobado con gdb (Pasos 6 y 12)
+### 2026-12-02 — Arranque desde la flash, pantalla táctil con calibración y zoom (Pasos 6, 8, 9, 11 y 12)
 
-**Quién / dónde:** Sergio · (lugar por confirmar)
+**Quién / dónde:** Sergio (solo, sin Pablo) · de 9:00 a 11:00 (2 h) · con la placa conectada por JTAG (lugar por confirmar)
 
 **Hecho:**
 - B7: con `monitor reset halt` el `pc` vale `0x0` (flash); un breakpoint hardware en `EnRAM` salta en `0x0C0004C0` (ya en RAM) y después se llega a `Main`.
 - Con eso quedan hechos los pasos 6 y 12 (B1-B7). Falta B8: restaurar `backup_flash.bin` tras la demo.
+- Paso 8, táctil (A5), por subpasos y aprobando cada uno: interfaz y `EV_TOQUE`; inicialización de EINT2, ADC y puerto E sin pisar el resto de interrupciones; lectura por máquina de estados con el timer4 (sin esperas activas); calibración de 5 puntos con conversión a píxeles.
+- `pantalla.c`: modo de calibración con 5 cruces al arrancar; al acabar pasa a la pantalla inicial. Un botón la omite (se juega solo con botones y el táctil queda desactivado).
+- Paso 9 (A5, A6) y paso 11 (A9): zoom por cuadrantes, elegir casilla tocando, casilla no válida, cancelar el parpadeo tocando y mezclar botones y táctil. Todo probado en placa.
+- Prueba de la lectura con gdb (breakpoint condicional en `cola_encolar` para `EV_TOQUE`): X, Y, `fallos` y `estado` leídos con la placa. Prueba de la calibración en el PC (`scripts/test_tp.c`).
+- Flash regrabada con la versión nueva (`Verified OK`).
 
-**Ficheros tocados:** `docs/capturas/` (captura nueva), `PRACTICA3.md`, `CLAUDE.md`, `README.md` (estado), `MEMORIA_NOTAS.md`.
+**Ficheros tocados:** `tp.c/.h` (nuevo: táctil y calibración), `eventos.h` (`EV_TOQUE`), `pantalla.c` (calibración, zoom, toques en partida, guarda de 0,5 s), `entrada.c/.h` (`entrada_proponer`, `entrada_cancelar`), `scripts/test_tp.c` (nuevo), `docs/capturas/` (captura nueva), `PRACTICA3.md`, `CLAUDE.md`, `README.md` (estado), `MEMORIA_NOTAS.md`.
 
 **Datos / medidas** `[FLASH]`:
 - `compare-sections` en `EnRAM`: `.text` (`0x0C000000`-`0x0C007AA8`), `.data` (`…7AA8`-`…7B14`) y `.rodata` (`…7B18`-`…9284`) coinciden con el `.elf`: la copia ROM → RAM es exacta.
 - Registros del controlador de memoria (`0x01C80000`-`0x01C80030`) = los 13 valores de `SMRDATA`, sin que `reset init` haya configurado nada.
 
+**Datos / medidas** `[MED]` (táctil):
+- Lecturas crudas del ADC (10 bits) tocando «las esquinas» con el dedo y sin marcas en pantalla (poco precisas): arriba izquierda (304, 703), arriba derecha (703, 712), abajo izquierda (128, 172), abajo derecha (698, 128), centro (372, 432). La Y está invertida (cuenta alta = arriba) y el recorrido es de unas 480 cuentas en X y 560 en Y. `fallos` = 0.
+- Con esos datos la calibración habría rechazado el centro (unos 50 px de error en X): los toques sin cruz no eran fiables. Con las cruces calibra bien.
+- Tamaño del programa tras el paso 8: 42.028 B de `.text`, 108 de `.data`, 584 de `.bss`; tras el paso 9: 43.684 B de `.text`, 112 de `.data`, 584 de `.bss`.
+- Flash regrabada: 43.796 B verificados en 0,125 s (341 KiB/s).
+- Tiempos del antirrebotes del táctil **provisionales**, sin medir: rebote al tocar 20 ms, sondeo de suelta 20 ms, rebote al soltar 50 ms, 1 ms entre pasos de la medida y 5 muestras por eje. Calibración: el centro debe caer a 12 px de su cruz y los bordes de cada eje separarse al menos 100 cuentas.
+
+**Decisiones de diseño** `[TSP]`/`[CAL]`:
+- **La RSI de EINT2 solo enmascara EINT2 y programa un timer.** Todo lo demás son pasos de un solo disparo del timer4: rebote al tocar, medir X, medir Y, comprobar que el dedo sigue, sondear hasta que suelte y rebote al soltar. Nunca hay espera activa: una conversión del ADC se lanza en un paso y se recoge en el siguiente. Si no termina en 10 pasos se abandona el toque y se cuenta en `fallos`.
+- **Timer4 propio:** los timers 4 y 5 tienen su propio preescalado, así que no se tocan los demás. El timer0 es de los botones, el 1 de la entrada y el 2 de las marcas de tiempo.
+- **Puerto E:** solo se escribe el nibble alto (PE4-PE7, las placas del táctil), nunca el registro entero, porque PE0-PE3 no son del táctil. `tp_init` va después de `Lcd_Init`, que borra esos bits.
+- **Calibración de 5 puntos:** 4 esquinas y el centro, cruces a 20 px de los bordes. La lectura de cada borde es el promedio de las dos esquinas de ese lado y cada eje es una recta con enteros (no hay `float` en el ARM7); vale con un eje invertido y recorta a la pantalla. El centro valida la recta (12 px de tolerancia).
+- **Cuándo se calibra:** siempre al arrancar o resetear, y solo ahí; no se guarda. Un botón la omite y se juega solo con botones.
+- **Guarda de 0,5 s** tras cada cambio de pantalla, de cruz o toque aceptado: se ignora lo que llegue, para que el rebote del dedo o del botón que acaba de actuar no cuente como una orden nueva.
+- **Zoom:** el tablero se ve entero (celdas de 28 px) o un cuadrante de 4×4 (56 px) en el mismo hueco, así que el panel de la derecha no cambia. En el zoom, tocar una casilla llama a `entrada_proponer` (válida: parpadea 3 s; no válida: vuelve a pedir) y sale del zoom; tocar fuera o pulsar un botón también sale. Parpadeando, un toque llama a `entrada_cancelar`.
+
+**Problemas y solución** `[PROB]`:
+- Problema: el botón de reset arranca desde la flash, y ahí seguía la versión anterior (sin calibración); lo que se carga con gdb va a la RAM y se pierde al resetear → Solución: regrabar la flash (B6) con la versión nueva. Hay que repetirlo cada vez que se quiera que el reset use código nuevo.
+- Problema: tocar «las esquinas» sin marcas da lecturas incoherentes (la X de la izquierda difiere 176 cuentas entre arriba y abajo y el centro queda lejos de cualquier punto medio) → Solución: calibrar con cruces dibujadas en pantalla.
+- Problema: tras calibrar o pulsar un botón, el juego saltaba directo a la partida sin esperar → Solución: guarda de 0,5 s tras cada cambio de pantalla. La causa exacta (rebote del dedo o del botón) no se llegó a medir; con la guarda funciona.
+- Problema: `LCD_PutPixel` no recorta y una cruz cerca del borde escribía fuera del buffer → Solución: la cruz se recorta a la pantalla antes de dibujarla.
+- Problema: con el fichero nuevo `tp.c` el makefile de Eclipse no lo conocía → Solución: añadir `tp.c` a mano en `Placa/subdir.mk` para enlazar; Eclipse lo regenera al compilar.
+
 **Para la memoria:**
+- `[TSP]` Lectura del táctil sin esperas activas: RSI mínima + máquina de estados con un timer de un disparo (diagrama: rebote → X → Y → confirmar → sondeo → rebote).
+- `[CAL]` Método de calibración: 5 cruces (4 esquinas y centro), recta por eje con los promedios de cada lado, el centro valida con 12 px de tolerancia. Datos crudos de la placa (ver `[MED]`). Prueba en el PC con una placa simulada (`scripts/test_tp.c`).
+- `[TSP]` Zoom por cuadrantes y jugada con el dedo, reutilizando la confirmación de los botones (`entrada_proponer` / `entrada_cancelar`).
+- `[PROB]` Reset desde la flash frente a carga en RAM, y calibración sin marcas.
 - `[FLASH]` Arranque en `0x0`: `ResetHandler` desactiva el watchdog y las interrupciones, programa reloj y controlador de memoria (`SMRDATA` se lee de la flash restando `0x0C000000`), copia la imagen de la flash a `0x0C000000` y salta a `EnRAM` con `ldr pc,=EnRAM`. Si ya se ejecuta en RAM (depurando) se salta todo eso.
 - `[FLASH]` Comprobación: `monitor reset halt` (no `reset init`, que ya configura la memoria), breakpoint hardware en `EnRAM`, `compare-sections` y volcado de los registros del controlador. Capturas en `docs/capturas/`.
 
 **Pendiente para la próxima sesión:**
 - [ ] Restaurar `backup_flash.bin` tras la demo (B8).
-- [ ] Paso 7 (laboratorio): repasar en placa el panel, los tiempos y el teclado (ver 01/12).
-- [ ] Pasos 8-9: pantalla táctil, calibración y zoom.
+- [ ] Paso 7 y 10 (laboratorio): repasar en placa el panel, los tiempos de partida y de cálculo, el fin de partida y el teclado (ver 01/12).
+- [ ] Medir los rebotes del táctil (`TRP_MS`, `ENCUESTA_MS`, `TRD_MS` de `tp.c`) si se quieren datos para la memoria.
+- [ ] Mejoras opcionales M1-M8 (PRACTICA3.md §1.C), cuando lo obligatorio esté repasado.
+- [ ] Memoria (Anexo I), ZIP y demo.
+- [x] Pasos 8-9: pantalla táctil, calibración y zoom (hecho el 02/12).
 
 ---
 
