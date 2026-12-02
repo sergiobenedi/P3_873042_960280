@@ -82,6 +82,16 @@ static void volver_a_fila(void)
 	D8Led_symbol(SIMBOLO_F);
 }
 
+/* Casilla elegida: la ficha parpadea 3 s y, si nadie cancela, es la jugada */
+static void empezar_parpadeo(void)
+{
+	estado = CONFIRMAR;
+	parpadeos = CONMUTACIONES;
+	led_encendido = 1;
+	LED_ON();
+	temporizador_entrada_programar(PARPADEO_MS, 1);
+}
+
 /* Boton derecho con un valor elegido */
 static void confirmar(void)
 {
@@ -100,11 +110,7 @@ static void confirmar(void)
 	else							// E3: el 8led sigue mostrando la columna
 	{
 		columna_elegida = n;
-		estado = CONFIRMAR;
-		parpadeos = CONMUTACIONES;
-		led_encendido = 1;
-		LED_ON();
-		temporizador_entrada_programar(PARPADEO_MS, 1);
+		empezar_parpadeo();
 	}
 }
 
@@ -133,6 +139,37 @@ void entrada_inicializar(void)
 void entrada_empezar(void)
 {
 	volver_a_fila();
+}
+
+/* Tactil (A5): la casilla elegida llega de golpe, saltandose FILA y COLUMNA */
+int entrada_proponer(int fila, int columna)
+{
+	if (estado != FILA && estado != COLUMNA)	// no se espera jugada: INICIO o ya confirmando
+		return 0;
+
+	temporizador_entrada_parar();				// por si el izquierdo estaba autoincrementando
+	subestado = IZQ_LIBRE;
+	if (!reversi8_jugada_valida(fila, columna))
+	{
+		apilar(EV_JUGADA_INVALIDA);
+		volver_a_fila();
+		return 0;
+	}
+	fila_elegida = fila;
+	columna_elegida = columna;
+	n = columna;								// el 8led muestra la columna, como al confirmar con botones
+	D8Led_symbol(n);
+	empezar_parpadeo();
+	return 1;
+}
+
+/* Tactil (A6): tocar la pantalla mientras parpadea cancela la jugada */
+int entrada_cancelar(void)
+{
+	if (estado != CONFIRMAR)
+		return 0;
+	cancelar();
+	return 1;
 }
 
 int entrada_seleccion(int *fila, int *columna)

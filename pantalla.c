@@ -19,12 +19,16 @@
 /*--- constantes ---*/
 /* Tablero a la izquierda, lo mas grande posible: 8 celdas de 28 px = 224 px, con 12 px arriba y a la
  * izquierda para los numeros 0-7. Ocupa x, y = 12..236; el panel derecho empieza en x = 244 */
-#define CELDA		28
+#define LADO		224
+#define CELDA		(LADO / 8)
 #define X0			12
 #define Y0			12
-#define LADO		(8 * CELDA)
 #define X_PANEL		244
-#define RADIO		(CELDA / 2 - 3)		// ficha
+#define RADIO		(CELDA / 2 - 3)		// ficha del panel
+
+/* Zoom (A5): el tablero se ve entero (celdas de 28 px) o un cuadrante de 4x4 (celdas de 56 px) en el
+ * mismo hueco. Los cuadrantes se numeran 0 1 / 2 3 */
+#define SIN_ZOOM	(-1)
 
 #define US_POR_S	1000000
 #define US_POR_MS	1000
@@ -42,7 +46,8 @@ enum { MODO_INICIO, MODO_PARTIDA, MODO_FIN, MODO_CALIBRACION };
 static int modo = MODO_INICIO;
 static int cal_punto = 0;			// MODO_CALIBRACION: punto que se pide (0..TP_PUNTOS - 1)
 static int cal_mal = 0;				// MODO_CALIBRACION: la ultima vuelta se rechazo
-static unsigned int t_pantalla = 0;	// ultimo cambio de pantalla o de cruz (timer2_leer)
+static unsigned int t_pantalla = 0;	// ultimo cambio de pantalla, de cruz o toque aceptado (timer2_leer)
+static int zoom = SIN_ZOOM;			// MODO_PARTIDA: cuadrante ampliado (0..3) o SIN_ZOOM
 static int sucia = 0;				// hay cambios que no se han pintado
 static int dma_en_curso = 0;		// lanzado un DMA y aun no ha llegado EV_LCD_FIN
 static int pulsado = 0;				// en MODO_INICIO / MODO_FIN: ha llegado una pulsacion
@@ -91,15 +96,21 @@ static void numero8x16(int x, int y, unsigned int valor, const char *sufijo)
 	texto8x16(x, y, txt);
 }
 
-static void pintar_ficha(int fila, int columna, char ficha)
+/* Lo que se ve del tablero: n x n casillas desde (f0, c0), con celdas de LADO / n px */
+static int vista_n(void)  { return (zoom == SIN_ZOOM) ? 8 : 4; }
+static int vista_f0(void) { return (zoom == SIN_ZOOM) ? 0 : (zoom / 2) * 4; }
+static int vista_c0(void) { return (zoom == SIN_ZOOM) ? 0 : (zoom % 2) * 4; }
+
+/* fila y columna son de la vista (0..n - 1) */
+static void pintar_ficha(int fila, int columna, int celda, char ficha)
 {
-	int x = X0 + columna * CELDA + CELDA / 2;
-	int y = Y0 + fila * CELDA + CELDA / 2;
+	int x = X0 + columna * celda + celda / 2;
+	int y = Y0 + fila * celda + celda / 2;
 
 	if (ficha == FICHA_NEGRA)
-		Lcd_Draw_Circle(x, y, RADIO, BLACK, BLACK);
+		Lcd_Draw_Circle(x, y, celda / 2 - 3, BLACK, BLACK);
 	else if (ficha == FICHA_BLANCA)
-		Lcd_Draw_Circle(x, y, RADIO, WHITE, BLACK);
+		Lcd_Draw_Circle(x, y, celda / 2 - 3, WHITE, BLACK);
 }
 
 static void pintar_inicio(void)
@@ -155,38 +166,45 @@ static void pintar_calibracion(void)
 
 static void pintar_tablero(void)
 {
-	int f, c, fs, cs, sel;
+	int n = vista_n(), celda = LADO / n, f0 = vista_f0(), c0 = vista_c0();
+	int i, c, fs = 0, cs = 0, sel;
 	char num[2] = "0";
 
 	sel = (modo == MODO_PARTIDA) ? entrada_seleccion(&fs, &cs) : SEL_NADA;
+	fs -= f0;							// la seleccion, en casillas de la vista (puede caer fuera)
+	cs -= c0;
 
 	/* Fondo de la seleccion de los botones: fila en gris claro y casilla en gris oscuro */
-	if (sel == SEL_FILA || sel == SEL_CASILLA)
-		LcdClrRect(X0, Y0 + fs * CELDA, X0 + LADO, Y0 + (fs + 1) * CELDA, LIGHTGRAY);
-	if (sel == SEL_CASILLA)
-		LcdClrRect(X0 + cs * CELDA, Y0 + fs * CELDA, X0 + (cs + 1) * CELDA, Y0 + (fs + 1) * CELDA, DARKGRAY);
+	if ((sel == SEL_FILA || sel == SEL_CASILLA) && fs >= 0 && fs < n)
+		LcdClrRect(X0, Y0 + fs * celda, X0 + LADO, Y0 + (fs + 1) * celda, LIGHTGRAY);
+	if (sel == SEL_CASILLA && fs >= 0 && fs < n && cs >= 0 && cs < n)
+		LcdClrRect(X0 + cs * celda, Y0 + fs * celda, X0 + (cs + 1) * celda, Y0 + (fs + 1) * celda, DARKGRAY);
 
-	for (f = 0; f <= 8; f++)
+	for (i = 0; i <= n; i++)
 	{
-		Lcd_Draw_HLine(X0, X0 + LADO, Y0 + f * CELDA, BLACK, 1);
-		Lcd_Draw_VLine(Y0, Y0 + LADO, X0 + f * CELDA, BLACK, 1);
+		/* sin zoom, las lineas del medio se marcan: separan los 4 cuadrantes que se pueden ampliar */
+		int ancho = (zoom == SIN_ZOOM && i == n / 2) ? 2 : 1;
+
+		Lcd_Draw_HLine(X0, X0 + LADO, Y0 + i * celda, BLACK, ancho);
+		Lcd_Draw_VLine(Y0, Y0 + LADO, X0 + i * celda, BLACK, ancho);
 	}
-	for (f = 0; f < 8; f++)
+	for (i = 0; i < n; i++)
 	{
-		num[0] = '0' + f;
-		texto6x8(X0 + f * CELDA + CELDA / 2 - 3, 1, num);		// columnas, arriba
-		texto6x8(3, Y0 + f * CELDA + CELDA / 2 - 5, num);		// filas, a la izquierda
-		for (c = 0; c < 8; c++)
-			pintar_ficha(f, c, reversi8_casilla(f, c));
+		num[0] = '0' + c0 + i;
+		texto6x8(X0 + i * celda + celda / 2 - 3, 1, num);		// columnas, arriba
+		num[0] = '0' + f0 + i;
+		texto6x8(3, Y0 + i * celda + celda / 2 - 5, num);		// filas, a la izquierda
+		for (c = 0; c < n; c++)
+			pintar_ficha(i, c, celda, reversi8_casilla(f0 + i, c0 + c));
 	}
 
 	/* A6: la ficha elegida parpadea en su celda, recuadrada para que se vea tambien apagada */
-	if (sel == SEL_FICHA_ON || sel == SEL_FICHA_OFF)
+	if ((sel == SEL_FICHA_ON || sel == SEL_FICHA_OFF) && fs >= 0 && fs < n && cs >= 0 && cs < n)
 	{
-		Lcd_Draw_Box(X0 + cs * CELDA + 2, Y0 + fs * CELDA + 2,
-		             X0 + (cs + 1) * CELDA - 2, Y0 + (fs + 1) * CELDA - 2, BLACK);
+		Lcd_Draw_Box(X0 + cs * celda + 2, Y0 + fs * celda + 2,
+		             X0 + (cs + 1) * celda - 2, Y0 + (fs + 1) * celda - 2, BLACK);
 		if (sel == SEL_FICHA_ON)
-			pintar_ficha(fs, cs, FICHA_NEGRA);
+			pintar_ficha(fs, cs, celda, FICHA_NEGRA);
 	}
 }
 
@@ -312,6 +330,30 @@ static void tratar_calibracion(uint8_t id, uint32_t dato)
 	sucia = 1;
 }
 
+/* Un toque en partida (A5, A6). Parpadeando, cancela. Con el tablero entero, el cuadrante tocado se
+ * amplia. Con zoom, la casilla tocada es la jugada y se vuelve al tablero entero; fuera del tablero
+ * tambien se vuelve (sin jugada) */
+static void toque_partida(uint32_t dato)
+{
+	int x = TP_X(dato) - X0, y = TP_Y(dato) - Y0, celda = LADO / vista_n();
+
+	if (!tp_calibrado() || !guarda_pasada())
+		return;
+	t_pantalla = timer2_leer();				// el rebote de levantar el dedo no cuenta como otro toque
+
+	if (entrada_cancelar())
+		return;
+	if (x < 0 || y < 0 || x >= LADO || y >= LADO)
+		zoom = SIN_ZOOM;
+	else if (zoom == SIN_ZOOM)
+		zoom = (y / celda / 4) * 2 + x / celda / 4;
+	else
+	{
+		entrada_proponer(vista_f0() + y / celda, vista_c0() + x / celda);
+		zoom = SIN_ZOOM;
+	}
+}
+
 /* Reparte un evento de la cola. Todo lo que cambia algo visible deja la pantalla sucia */
 static void tratar(uint8_t id, uint32_t dato)
 {
@@ -331,12 +373,15 @@ static void tratar(uint8_t id, uint32_t dato)
 			pulsado = 1;
 		return;
 	}
+	if (id == EV_PULSACION || id == EV_TECLA)
+		zoom = SIN_ZOOM;				// los botones trabajan sobre el tablero entero
 	switch (id)
 	{
 	case EV_PULSACION:	entrada_boton_pulsado(dato);	break;
 	case EV_SUELTA:		entrada_boton_soltado(dato);	break;
 	case EV_TECLA:		entrada_tecla(dato);			break;
 	case EV_TIMER1:		entrada_temporizador();			break;
+	case EV_TOQUE:		toque_partida(dato);			break;
 	default:			break;
 	}
 	sucia = 1;
@@ -415,7 +460,8 @@ static void esperar_pulsacion(int nuevo_modo)
 		atender();
 
 	modo = MODO_PARTIDA;
-	t_partida = t_anterior = timer2_leer();
+	zoom = SIN_ZOOM;
+	t_partida = t_anterior = t_pantalla = timer2_leer();	// guarda: el toque que empieza no cuenta como jugada
 	calculo_us = 0;
 	segundos_pintados = 0;
 	entrada_empezar();				// 8led = F: pide la fila
@@ -439,6 +485,7 @@ void pantalla_inicio(void)
 void pantalla_esperar_jugada(int *fila, int *columna)
 {
 	sucia = 1;						// la maquina ha movido
+	zoom = SIN_ZOOM;
 	trabajo_pendiente = 1;			// lo que ha calculado reversi8 desde la ultima vuelta
 	while (!entrada_jugada_lista(fila, columna))
 		atender();

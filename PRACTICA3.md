@@ -124,7 +124,7 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 | `lcd.c/.h` | Del profesorado. Sin espera activa del DMA (A1); añadida la primitiva generica `Lcd_Draw_Circle`; quitado `Lcd_Test` |
 | `Bmp.c/.h`, `common/AscII*.c` | Del profesorado (bitmaps y fuentes). `Bmp.c` ya no lo usa nadie (solo lo usaba `Lcd_Test`) |
 | `cola.c/.h` ✅ | Cola de eventos RSI → programa principal |
-| `pantalla.c/.h` ✅ | Lo especifico del juego: bucle de eventos, pantalla inicial, tablero, parpadeo, tiempos, fin. Falta el zoom |
+| `pantalla.c/.h` ✅ | Lo especifico del juego: bucle de eventos, pantalla inicial, tablero, parpadeo, tiempos, fin, calibracion y zoom |
 | `tp.c/.h` ✅ | Tactil: init, RSI EINT2, lectura ADC sin esperas activas (timer4), antirrebotes, calibracion de 5 puntos. Prueba en el PC: `scripts/test_tp.c` |
 | `eventos.h` | Nuevos ids: `EV_LCD_FIN`, `EV_PULSACION`, `EV_SUELTA`, `EV_TECLA`, `EV_JUGADA_INVALIDA`; falta el toque |
 | `common/44binit.asm` | Apartado B (el linker script no cambia) |
@@ -208,7 +208,10 @@ derecho desde x = 244 (tiempo, calculo, marcador y turno).
 Un toque lanza una maquina con timer4 (rebote → X → Y → comprobar que sigue → espera a que suelte → rebote)
 sin esperas activas. `pantalla.c` calibra al arrancar (`MODO_CALIBRACION`, 5 cruces) y luego va a la pantalla
 inicial; tras cada cambio de pantalla o cruz ignora 0,5 s (`GUARDA_US`).
-**Falta** (paso 9): un modo de zoom (cuadrantes) y cancelar el parpadeo tocando.
+**Zoom y toques en partida (paso 9, 2026-12-02):** `pantalla.c` dibuja el tablero entero (celdas de 28 px) o un
+cuadrante de 4x4 (56 px) en el mismo hueco. Tocar un cuarto lo amplia; en el zoom, tocar una casilla llama a
+`entrada_proponer` (valida: parpadea 3 s; no valida: vuelve a pedir) y sale del zoom; tocar fuera o pulsar un
+boton tambien. Parpadeando, un toque llama a `entrada_cancelar`. Cada toque aceptado reinicia la guarda de 0,5 s.
 Para que el tactil reutilice la confirmacion hara falta en `entrada.c` algo como `entrada_proponer(f, c)`
 (saltar a CONFIRMAR con una casilla) y `entrada_cancelar()`.
 
@@ -258,9 +261,9 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
    (A3, A4, A6, A7, A8). Ajustar posiciones y tamaños si hace falta.
 8. ✅ Tactil: lectura, antirrebotes y calibracion (A5). *(2026-12-02)* Probado en placa; tiempos de rebote
    (`TRP_MS`, `ENCUESTA_MS`, `TRD_MS` de `tp.c`) aun por medir.
-9. ⬜ Zoom, validacion de jugada, parpadeo y cancelacion (A5, A6).
-10. ⬜ Tiempo de partida, profiling y fin de partida (A7, A8).
-11. ⬜ Jugar con botones y tactil (A9).
+9. ✅ Zoom, validacion de jugada, parpadeo y cancelacion (A5, A6). *(2026-12-02)* Probado en placa.
+10. ⬜ Tiempo de partida, profiling y fin de partida (A7, A8). Hechos en el codigo; falta repasar el panel y los tiempos en placa (paso 7).
+11. ✅ Jugar con botones y tactil (A9). *(2026-12-02)* Probado en placa, incluido tocar para jugar de nuevo.
 12. ✅ Grabar en flash y arrancar sin PC (B6, B7). *(B6 y arranque sin PC 2026-12-01; B7 con gdb 2026-12-02)* Falta B8 (restaurar el backup tras la demo, paso 14).
 
 **Opcional (cuando este lo obligatorio)**

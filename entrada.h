@@ -19,6 +19,14 @@ void entrada_boton_soltado(int boton);	// el boton se ha soltado
 void entrada_tecla(int tecla);			// tecla del teclado matricial confirmada (1-8, TECLA_OK, TECLA_NO)
 void entrada_temporizador(void);		// ha vencido el temporizador de la entrada (ver timer.h)
 
+/*--- tactil: lo que el toque pide a la maquina ---*/
+/* Propone la casilla (0-7, 0-7) como jugada: si vale empieza el parpadeo y devuelve 1; si esta
+ * ocupada o no voltea, vuelve a pedir la fila y devuelve 0. Solo se acepta esperando fila o columna */
+int entrada_proponer(int fila, int columna);
+
+/* Cancela la jugada si esta parpadeando y devuelve 1; si no, no hace nada y devuelve 0 */
+int entrada_cancelar(void);
+
 /*--- control y consulta ---*/
 void entrada_inicializar(void);			// 8led apagado y maquina en INICIO (despues de D8Led_init)
 void entrada_empezar(void);				// INICIO -> pide la fila (8led = F): empieza la partida
