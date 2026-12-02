@@ -34,6 +34,9 @@ void tp_calibrar_pos(int i, int *x, int *y);
 /* Empieza una calibracion: hasta que acabe, EV_TOQUE trae lecturas crudas, no pixeles */
 void tp_calibrar_inicio(void);
 
+/* 1 si hay calibracion valida (EV_TOQUE trae pixeles); 0 si no se ha hecho, se esta rehaciendo o se omitio */
+int tp_calibrado(void);
+
 /* Da el dato crudo de un EV_TOQUE como lectura del siguiente punto. TP_CAL_FALTAN: pedir el
  * siguiente. Al llegar al ultimo calcula: TP_CAL_OK (ya hay pixeles) o TP_CAL_MAL (el centro no
  * cuadra: hay que repetir desde el punto 0) */

@@ -82,7 +82,8 @@ Heredado de la P2 (adaptado a la P3, ver PRACTICA3.md §4):
 Nuevo de la P3:
 
 - [cola.c](cola.c) / [.h](cola.h) — cola de eventos de las RSI al programa principal (32 huecos, sin exclusion mutua: un productor y un consumidor).
-- [pantalla.c](pantalla.c) / [.h](pantalla.h) — lo especifico del juego en el LCD: bucle de eventos (`atender`), repintado de la pantalla entera por DMA, pantalla inicial, tablero, parpadeo, tiempo, profiling, marcador y turno, y fin. Falta el tactil y el zoom.
+- [pantalla.c](pantalla.c) / [.h](pantalla.h) — lo especifico del juego en el LCD: bucle de eventos (`atender`), repintado de la pantalla entera por DMA, pantalla inicial, tablero, parpadeo, tiempo, profiling, marcador y turno, y fin, y la calibracion del tactil al arrancar. Falta el zoom.
+- [tp.c](tp.c) / [.h](tp.h) — pantalla tactil: EINT2 + ADC leido por pasos con el timer4 (sin esperas activas), antirrebotes y calibracion de 5 puntos. Encola `EV_TOQUE`. Prueba en el PC: [scripts/test_tp.c](scripts/test_tp.c).
 
 Del material del profesorado (`LCD_2026`):
 
@@ -109,7 +110,7 @@ Soporte de placa:
 
 ## Estado
 
-- Pasos 1-5 hechos (2026-11-30): LCD integrado con cola de eventos y `pantalla.c`, jugando con botones. Compila y enlaza. Arranque desde flash hecho y comprobado en placa (pasos 6 y 12, 2026-12-01/02): `44binit.asm` copia el programa a RAM. Panel, tiempos y teclado **sin repasar en placa** (paso 7). Falta el tactil, el zoom y restaurar `backup_flash.bin` tras la demo (B8).
+- Pasos 1-5 hechos (2026-11-30): LCD integrado con cola de eventos y `pantalla.c`, jugando con botones. Compila y enlaza. Arranque desde flash hecho y comprobado en placa (pasos 6 y 12, 2026-12-01/02): `44binit.asm` copia el programa a RAM. Panel, tiempos y teclado **sin repasar en placa** (paso 7). Tactil y calibracion hechos y probados en placa (paso 8, 2026-12-02). Falta el zoom y restaurar `backup_flash.bin` tras la demo (B8).
 - Plan, lo que sobra de la P2 y paso a paso: [PRACTICA3.md](PRACTICA3.md).
 - Cuaderno de sesiones: [MEMORIA_NOTAS.md](MEMORIA_NOTAS.md). Cuando se pida "apuntalo", añadir
   una entrada con la plantilla de su §3 y una fila en el registro de horas.

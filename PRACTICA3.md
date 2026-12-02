@@ -125,7 +125,7 @@ Regla dura heredada: **las RSI deben ser ligeras, nunca espera activa dentro de 
 | `Bmp.c/.h`, `common/AscII*.c` | Del profesorado (bitmaps y fuentes). `Bmp.c` ya no lo usa nadie (solo lo usaba `Lcd_Test`) |
 | `cola.c/.h` ✅ | Cola de eventos RSI → programa principal |
 | `pantalla.c/.h` ✅ | Lo especifico del juego: bucle de eventos, pantalla inicial, tablero, parpadeo, tiempos, fin. Falta el zoom |
-| `tp.c/.h` (pendiente) | Tactil: init, RSI EINT2, lectura ADC sin esperas activas en la IRQ, antirrebotes, calibracion |
+| `tp.c/.h` ✅ | Tactil: init, RSI EINT2, lectura ADC sin esperas activas (timer4), antirrebotes, calibracion de 5 puntos. Prueba en el PC: `scripts/test_tp.c` |
 | `eventos.h` | Nuevos ids: `EV_LCD_FIN`, `EV_PULSACION`, `EV_SUELTA`, `EV_TECLA`, `EV_JUGADA_INVALIDA`; falta el toque |
 | `common/44binit.asm` | Apartado B (el linker script no cambia) |
 
@@ -204,7 +204,11 @@ parpadea en su celda (recuadrada) con el temporizador de la P2 (3 conmutaciones/
 Disposicion: celdas de 28 px, tablero en x, y = 12..236 con los numeros 0-7 arriba y a la izquierda; panel
 derecho desde x = 244 (tiempo, calculo, marcador y turno).
 
-**Falta** (pasos 8-9): `EV_TOQUE` del tactil, un modo de zoom (cuadrantes) y cancelar el parpadeo tocando.
+**Tactil (paso 8, 2026-12-02):** `tp.c` encola `EV_TOQUE` (dato = `TP_DATO(x, y)`, pixeles si esta calibrado).
+Un toque lanza una maquina con timer4 (rebote → X → Y → comprobar que sigue → espera a que suelte → rebote)
+sin esperas activas. `pantalla.c` calibra al arrancar (`MODO_CALIBRACION`, 5 cruces) y luego va a la pantalla
+inicial; tras cada cambio de pantalla o cruz ignora 0,5 s (`GUARDA_US`).
+**Falta** (paso 9): un modo de zoom (cuadrantes) y cancelar el parpadeo tocando.
 Para que el tactil reutilice la confirmacion hara falta en `entrada.c` algo como `entrada_proponer(f, c)`
 (saltar a CONFIRMAR con una casilla) y `entrada_cancelar()`.
 
@@ -214,7 +218,9 @@ Decidido **[decision nuestra, 2026-11-30]**:
 
 - **Botones + LCD**: el 8led funciona como en la P2 y ademas el LCD resalta la fila elegida y luego la casilla;
   al confirmar, parpadeo de A6.
-- **Calibracion**: **5 puntos** (4 esquinas + centro) al arrancar; ajuste lineal por eje con promedios.
+- **Calibracion**: **5 puntos** (4 esquinas + centro), siempre al arrancar y solo ahi; ajuste lineal por eje con
+  promedios. El centro debe caer a 12 px de su cruz o se repite. Un boton la omite: se juega solo con botones y
+  el tactil queda desactivado (2026-12-02).
 - **Lectura del tactil**: la RSI de EINT2 solo encola el toque; el antirrebotes con timer (como los botones)
   lanza las conversiones del ADC y las lee en pasos cortos, sin esperas activas.
 - **Profiling (A7)**: cuenta todo lo que no es esperar un evento (IA, volteos, validar jugada y pintar el
@@ -250,7 +256,8 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
 
 7. ⬜ LCD: probar en placa la pantalla inicial, el tablero, el parpadeo y el fin jugando con botones
    (A3, A4, A6, A7, A8). Ajustar posiciones y tamaños si hace falta.
-8. ⬜ Tactil: lectura, antirrebotes y calibracion (A5).
+8. ✅ Tactil: lectura, antirrebotes y calibracion (A5). *(2026-12-02)* Probado en placa; tiempos de rebote
+   (`TRP_MS`, `ENCUESTA_MS`, `TRD_MS` de `tp.c`) aun por medir.
 9. ⬜ Zoom, validacion de jugada, parpadeo y cancelacion (A5, A6).
 10. ⬜ Tiempo de partida, profiling y fin de partida (A7, A8).
 11. ⬜ Jugar con botones y tactil (A9).

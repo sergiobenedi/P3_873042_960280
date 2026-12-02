@@ -14,6 +14,7 @@
 #include "reversi8_2026.h"
 #include "timer2.h"
 #include "lcd.h"
+#include "tp.h"
 
 /*--- constantes ---*/
 /* Tablero a la izquierda, lo mas grande posible: 8 celdas de 28 px = 224 px, con 12 px arriba y a la
@@ -28,11 +29,20 @@
 #define US_POR_S	1000000
 #define US_POR_MS	1000
 
-enum { MODO_INICIO, MODO_PARTIDA, MODO_FIN };
+#define CRUZ			8		// medio brazo de las cruces (px)
+
+/* Tras cambiar de pantalla (o de cruz) se ignora lo que llegue durante este tiempo: el dedo o el
+ * boton que acaban de cambiarla siguen rebotando y no deben contar como una orden nueva */
+#define GUARDA_US		500000
+
+enum { MODO_INICIO, MODO_PARTIDA, MODO_FIN, MODO_CALIBRACION };
 
 /*--- variables globales del modulo ---*/
 /* Solo las toca el programa principal (las RSI se comunican por la cola de eventos) */
 static int modo = MODO_INICIO;
+static int cal_punto = 0;			// MODO_CALIBRACION: punto que se pide (0..TP_PUNTOS - 1)
+static int cal_mal = 0;				// MODO_CALIBRACION: la ultima vuelta se rechazo
+static unsigned int t_pantalla = 0;	// ultimo cambio de pantalla o de cruz (timer2_leer)
 static int sucia = 0;				// hay cambios que no se han pintado
 static int dma_en_curso = 0;		// lanzado un DMA y aun no ha llegado EV_LCD_FIN
 static int pulsado = 0;				// en MODO_INICIO / MODO_FIN: ha llegado una pulsacion
@@ -112,6 +122,35 @@ static void pintar_inicio(void)
 		texto6x8(40, 56 + 12 * i, lineas[i]);
 	Lcd_Draw_Box(60, 190, 260, 222, BLACK);
 	texto8x16(72, 198, "Pulsa pantalla o boton");
+}
+
+/* Cruz centrada en (x, y), recortada a la pantalla: LCD_PutPixel no recorta (ver PRACTICA3.md 2.4) */
+static void pintar_cruz(int x, int y)
+{
+	int x0 = (x < CRUZ) ? 0 : x - CRUZ, x1 = (x + CRUZ > LCD_XSIZE - 1) ? LCD_XSIZE - 1 : x + CRUZ;
+	int y0 = (y < CRUZ) ? 0 : y - CRUZ, y1 = (y + CRUZ > LCD_YSIZE - 1) ? LCD_YSIZE - 1 : y + CRUZ;
+
+	Lcd_Draw_HLine(x0, x1, y, BLACK, 1);
+	Lcd_Draw_VLine(y0, y1, x, BLACK, 1);
+}
+
+/* A5: una cruz en cada esquina y en el centro, de una en una */
+static void pintar_calibracion(void)
+{
+	int x, y;
+	char txt[16] = "Punto ";
+
+	tp_calibrar_pos(cal_punto, &x, &y);
+	pintar_cruz(x, y);
+	texto8x16(96, 52, "CALIBRACION");
+	uitoa(cal_punto + 1, txt + 6);
+	strcat(txt, " de ");
+	uitoa(TP_PUNTOS, txt + strlen(txt));
+	texto8x16(104, 72, txt);
+	texto6x8(76, 96, "Toca el centro de la cruz");
+	if (cal_mal)
+		texto6x8(52, 150, "No cuadra: repite desde el punto 1");
+	texto6x8(52, 212, "Boton: jugar solo con botones");
 }
 
 static void pintar_tablero(void)
@@ -228,7 +267,9 @@ static void pintar_fin(void)
 static void pintar(void)
 {
 	Lcd_Clr();
-	if (modo == MODO_INICIO)
+	if (modo == MODO_CALIBRACION)
+		pintar_calibracion();
+	else if (modo == MODO_INICIO)
 		pintar_inicio();
 	else
 	{
@@ -240,6 +281,37 @@ static void pintar(void)
 }
 
 /*--- bucle de eventos ---*/
+/* Ya ha pasado la guarda de la pantalla o la cruz actual */
+static int guarda_pasada(void)
+{
+	return timer2_leer() - t_pantalla >= GUARDA_US;
+}
+
+/* Calibracion: cada toque es la lectura de la cruz que se pide. Un boton la omite: se juega solo
+ * con botones y el tactil queda desactivado (tp_calibrado() = 0) */
+static void tratar_calibracion(uint8_t id, uint32_t dato)
+{
+	int res;
+
+	if (!guarda_pasada())
+		return;
+	if (id == EV_PULSACION || id == EV_TECLA)
+		pulsado = 1;
+	if (id != EV_TOQUE)
+		return;
+
+	res = tp_calibrar_punto(dato);
+	if (res == TP_CAL_OK)
+		pulsado = 1;						// acabada: a la pantalla inicial
+	else
+	{
+		cal_punto = (res == TP_CAL_FALTAN) ? cal_punto + 1 : 0;	// si no cuadra, otra vez desde el primero
+		cal_mal = (res == TP_CAL_MAL);
+		t_pantalla = timer2_leer();
+	}
+	sucia = 1;
+}
+
 /* Reparte un evento de la cola. Todo lo que cambia algo visible deja la pantalla sucia */
 static void tratar(uint8_t id, uint32_t dato)
 {
@@ -248,9 +320,14 @@ static void tratar(uint8_t id, uint32_t dato)
 		dma_en_curso = 0;
 		return;
 	}
+	if (modo == MODO_CALIBRACION)
+	{
+		tratar_calibracion(id, dato);
+		return;
+	}
 	if (modo != MODO_PARTIDA)		// pantalla inicial o final: solo interesa que se pulse algo
 	{
-		if (id == EV_PULSACION || id == EV_TECLA)
+		if (guarda_pasada() && (id == EV_PULSACION || id == EV_TECLA || (id == EV_TOQUE && tp_calibrado())))
 			pulsado = 1;
 		return;
 	}
@@ -312,12 +389,27 @@ static void atender(void)
 	t_anterior = ahora;
 }
 
+/* Calibracion: hasta que se tocan las 5 cruces o se pulsa un boton */
+static void calibrar(void)
+{
+	modo = MODO_CALIBRACION;
+	pulsado = 0;
+	sucia = 1;
+	cal_punto = 0;
+	cal_mal = 0;
+	t_pantalla = timer2_leer();
+	tp_calibrar_inicio();
+	while (!pulsado)
+		atender();
+}
+
 /* Muestra la pantalla de modo hasta que se pulsa algo y empieza una partida nueva */
 static void esperar_pulsacion(int nuevo_modo)
 {
 	modo = nuevo_modo;
 	pulsado = 0;
 	sucia = 1;
+	t_pantalla = timer2_leer();
 	entrada_inicializar();			// 8led apagado; para parpadeos o autoincrementos que quedaran
 	while (!pulsado)
 		atender();
@@ -335,10 +427,12 @@ void pantalla_inicializar(void)
 	Lcd_Init();
 	Lcd_Clr();
 	Lcd_Active_Clr();
+	tp_init();						// despues de Lcd_Init: comparten el puerto E
 }
 
 void pantalla_inicio(void)
 {
+	calibrar();						// al encender o resetear, siempre; despues no se vuelve a pedir
 	esperar_pulsacion(MODO_INICIO);
 }
 
