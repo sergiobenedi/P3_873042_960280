@@ -2,7 +2,7 @@
 * Fichero:		entrada.c
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		maquina de estados de la entrada de jugada (INICIO, FILA, COLUMNA, CONFIRMAR)
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 /*--- ficheros de cabecera ---*/

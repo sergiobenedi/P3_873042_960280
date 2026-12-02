@@ -2,7 +2,7 @@
 * Fichero:		pantalla.h
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		interfaz del juego en el LCD: bucle de eventos, pantallas y repintado por DMA
-* Version:	1.0
+* Version:	3.0
 *********************************************************************************************/
 
 #ifndef _PANTALLA_H_

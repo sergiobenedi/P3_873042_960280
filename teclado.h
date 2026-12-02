@@ -2,7 +2,7 @@
 * Fichero:		teclado.h
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		teclado matricial 4x4 (apartado opcional): escaneo y teclas habilitadas
-* Version:	1.0
+* Version:	3.0
 *********************************************************************************************/
 
 #ifndef _TECLADO_H_

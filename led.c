@@ -2,7 +2,7 @@
 * Fichero:		led.c
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		funciones de control de los LED de la placa
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 /*--- ficheros de cabecera ---*/

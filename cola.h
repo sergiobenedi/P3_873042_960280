@@ -2,7 +2,7 @@
 * Fichero:		cola.h
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		cola de eventos de las RSI al programa principal
-* Version:	1.0
+* Version:	3.0
 *********************************************************************************************/
 
 #ifndef _COLA_H_

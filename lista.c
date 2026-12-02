@@ -2,7 +2,7 @@
 * Fichero:		lista.c
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		pila de depuracion: lista circular de los ultimos 150 eventos
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 /*--- ficheros de cabecera ---*/

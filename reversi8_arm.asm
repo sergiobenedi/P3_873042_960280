@@ -3,7 +3,7 @@
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		version en ensamblador ARM de patron_volteo()
 *				(misma estructura que el C original, cumpliendo ATPCS)
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 .text

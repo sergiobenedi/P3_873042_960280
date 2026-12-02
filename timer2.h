@@ -2,7 +2,7 @@
 * Fichero:		timer2.h
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		libreria de medicion de tiempos con el timer2 del s3c44b0x
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 #ifndef _TIMER2_H_

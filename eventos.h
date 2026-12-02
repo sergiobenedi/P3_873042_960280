@@ -2,7 +2,7 @@
 * Fichero:		eventos.h
 * Autor:		Sergio Benedi 873042, Pablo Gimeno 960280
 * Descrip:		identificadores de los eventos que se guardan en la pila de depuracion
-* Version:	2.0
+* Version:	3.0
 *********************************************************************************************/
 
 #ifndef _EVENTOS_H_
@@ -26,6 +26,7 @@ enum {
 	EV_SUELTA,				// cola: boton soltado tras el antirrebotes (dato = boton)
 	EV_TECLA,				// cola: tecla del teclado confirmada (dato = tecla de teclado.h)
 	EV_JUGADA_INVALIDA,		// casilla ocupada o que no voltea: se vuelve a pedir la fila
+	EV_TOQUE,				// cola: toque confirmado en la pantalla tactil (dato = TP_DATO(x, y) de tp.h)
 	EV_PRUEBA				// solo para probar la pila
 };
 
