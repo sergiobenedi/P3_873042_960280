@@ -56,7 +56,8 @@ El guion da libertad para mejorar apariencia y funcionamiento. Elegidas **[decis
 | M5 | **8led y LEDs de apoyo** | 8led: cuenta atras de los 3 s de confirmacion; un LED encendido mientras la maquina calcula |
 | M6 | **Estadisticas al final de la partida** | N.º de jugadas, tiempo medio de calculo de la maquina y duracion de la partida |
 | M7 | **Dormir la CPU mientras espera eventos** | Modo IDLE en vez de bucle de espera; despierta con cualquier interrupcion. El guion lo sugiere ("el procesador puede dormirse" mientras trabaja el DMA). Da para un apartado de la memoria |
-| M8 | **Recalibrar sin reiniciar** | Repetir la calibracion de 5 puntos sin resetear la placa |
+| M8 | **Recalibrar sin reiniciar** | Repetir la calibracion de 5 puntos sin resetear la placa. ✅ en parte (2026-12-14): desde la pantalla de comprobacion (M9) se puede repetir; falta hacerlo en plena partida |
+| M9 | **Pantalla de comprobacion de la calibracion** | ✅ (2026-12-14, sin probar en placa): tras calibrar bien, las 5 cruces y una marca por cada toque; recuadros Repetir / Seguir. Si la calibracion no cuadra, dice a cuantos px quedo el centro (`tp_calibrar_error`) |
 
 Descartadas: guardar calibracion o records en flash, sonido por IIS (coste); animacion de volteo en grises,
 deshacer y modo 2 jugadores (2026-11-30).

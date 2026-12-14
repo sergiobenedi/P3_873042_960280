@@ -75,6 +75,7 @@ static int cal_raw[TP_PUNTOS][2];	// lecturas crudas (x, y) de cada punto
 static int cal_x0, cal_x1;			// lectura cruda de X en el borde izquierdo y en el derecho de las cruces
 static int cal_y0, cal_y1;			// lo mismo de Y arriba y abajo
 static volatile int calibrado = 0;	// 1: EV_TOQUE trae pixeles
+static int cal_error = -1;			// px que se alejo el centro en la ultima calibracion; -1 si no se llego a medir
 
 static void Eint2_ISR(void) __attribute__((interrupt("IRQ")));
 static void Timer4_ISR(void) __attribute__((interrupt("IRQ")));
@@ -309,14 +310,21 @@ int tp_calibrar_punto(uint32_t dato)
 	cal_x1 = (cal_raw[1][0] + cal_raw[3][0]) / 2;		// derecha
 	cal_y0 = (cal_raw[0][1] + cal_raw[1][1]) / 2;		// arriba
 	cal_y1 = (cal_raw[2][1] + cal_raw[3][1]) / 2;		// abajo
+	cal_error = -1;
 	if (abs(cal_x1 - cal_x0) < TP_SALTO_MIN || abs(cal_y1 - cal_y0) < TP_SALTO_MIN)
 		return TP_CAL_MAL;				// no se ha tocado donde tocaba (o ejes cambiados)
 
 	convertir(cal_raw[4][0], cal_raw[4][1], &xc, &yc);
 	tp_calibrar_pos(4, &cx, &cy);
-	if (abs(xc - cx) > TP_TOLERANCIA || abs(yc - cy) > TP_TOLERANCIA)
+	cal_error = (abs(xc - cx) > abs(yc - cy)) ? abs(xc - cx) : abs(yc - cy);
+	if (cal_error > TP_TOLERANCIA)
 		return TP_CAL_MAL;
 
 	calibrado = 1;
 	return TP_CAL_OK;
+}
+
+int tp_calibrar_error(void)
+{
+	return cal_error;
 }

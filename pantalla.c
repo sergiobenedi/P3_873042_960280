@@ -39,13 +39,26 @@
  * boton que acaban de cambiarla siguen rebotando y no deben contar como una orden nueva */
 #define GUARDA_US		500000
 
-enum { MODO_INICIO, MODO_PARTIDA, MODO_FIN, MODO_CALIBRACION };
+/* Comprobacion de la calibracion: cada toque deja una marca (las MARCAS ultimas) y dos recuadros
+ * abajo dejan repetir la calibracion o seguir. Entre las cruces de abajo (y = 219) y la del centro */
+#define MARCAS		24
+#define BTN_Y0		170
+#define BTN_Y1		196
+#define REP_X0		50
+#define REP_X1		150
+#define SEG_X0		170
+#define SEG_X1		270
+
+enum { MODO_INICIO, MODO_PARTIDA, MODO_FIN, MODO_CALIBRACION, MODO_COMPROBACION };
 
 /*--- variables globales del modulo ---*/
 /* Solo las toca el programa principal (las RSI se comunican por la cola de eventos) */
 static int modo = MODO_INICIO;
 static int cal_punto = 0;			// MODO_CALIBRACION: punto que se pide (0..TP_PUNTOS - 1)
 static int cal_mal = 0;				// MODO_CALIBRACION: la ultima vuelta se rechazo
+static int marca[MARCAS][2];		// MODO_COMPROBACION: toques (x, y), en anillo
+static int n_marcas = 0;			// toques recibidos (si pasa de MARCAS, se pisan los mas antiguos)
+static int repetir = 0;				// MODO_COMPROBACION: se pidio calibrar otra vez
 static unsigned int t_pantalla = 0;	// ultimo cambio de pantalla, de cruz o toque aceptado (timer2_leer)
 static int zoom = SIN_ZOOM;			// MODO_PARTIDA: cuadrante ampliado (0..3) o SIN_ZOOM
 static int sucia = 0;				// hay cambios que no se han pintado
@@ -160,8 +173,44 @@ static void pintar_calibracion(void)
 	texto8x16(104, 72, txt);
 	texto6x8(76, 96, "Toca el centro de la cruz");
 	if (cal_mal)
-		texto6x8(52, 150, "No cuadra: repite desde el punto 1");
+	{
+		int e = tp_calibrar_error();
+		char msg[32];
+
+		if (e >= 0)
+		{
+			strcpy(msg, "No cuadra: centro a ");
+			uitoa(e, msg + strlen(msg));
+			strcat(msg, " px");
+		}
+		else
+			strcpy(msg, "No cuadra: esquinas mal");
+		texto6x8(52, 150, msg);
+		texto6x8(52, 162, "Repite desde el punto 1");
+	}
 	texto6x8(52, 212, "Boton: jugar solo con botones");
+}
+
+/* Las 5 cruces como referencia y una marca donde cree el tactil que se ha tocado: si no coinciden,
+ * Repetir. Las marcas se recortan para que el circulo quepa en el buffer */
+static void pintar_comprobacion(void)
+{
+	int i, x, y, n = (n_marcas < MARCAS) ? n_marcas : MARCAS;
+
+	for (i = 0; i < TP_PUNTOS; i++)
+	{
+		tp_calibrar_pos(i, &x, &y);
+		pintar_cruz(x, y);
+	}
+	for (i = 0; i < n; i++)
+		Lcd_Draw_Circle(marca[i][0], marca[i][1], 3, DARKGRAY, BLACK);
+	texto8x16(96, 40, "COMPROBACION");
+	texto6x8(52, 64, "Toca por la pantalla y mira que la");
+	texto6x8(52, 76, "marca cae donde pones el dedo");
+	Lcd_Draw_Box(REP_X0, BTN_Y0, REP_X1, BTN_Y1, BLACK);
+	texto8x16(REP_X0 + 20, BTN_Y0 + 5, "Repetir");
+	Lcd_Draw_Box(SEG_X0, BTN_Y0, SEG_X1, BTN_Y1, BLACK);
+	texto8x16(SEG_X0 + 28, BTN_Y0 + 5, "Seguir");
 }
 
 static void pintar_tablero(void)
@@ -287,6 +336,8 @@ static void pintar(void)
 	Lcd_Clr();
 	if (modo == MODO_CALIBRACION)
 		pintar_calibracion();
+	else if (modo == MODO_COMPROBACION)
+		pintar_comprobacion();
 	else if (modo == MODO_INICIO)
 		pintar_inicio();
 	else
@@ -330,6 +381,31 @@ static void tratar_calibracion(uint8_t id, uint32_t dato)
 	sucia = 1;
 }
 
+/* Comprobacion: un toque en un recuadro elige; en cualquier otro sitio deja una marca. Un boton sigue */
+static void tratar_comprobacion(uint8_t id, uint32_t dato)
+{
+	int x = TP_X(dato), y = TP_Y(dato), i;
+
+	if (!guarda_pasada())
+		return;
+	if (id == EV_PULSACION || id == EV_TECLA)
+		pulsado = 1;
+	if (id != EV_TOQUE)
+		return;
+
+	if (y >= BTN_Y0 && y <= BTN_Y1 && x >= REP_X0 && x <= REP_X1)
+		repetir = pulsado = 1;
+	else if (y >= BTN_Y0 && y <= BTN_Y1 && x >= SEG_X0 && x <= SEG_X1)
+		pulsado = 1;
+	else
+	{
+		i = n_marcas++ % MARCAS;
+		marca[i][0] = (x < 4) ? 4 : ((x > LCD_XSIZE - 5) ? LCD_XSIZE - 5 : x);
+		marca[i][1] = (y < 4) ? 4 : ((y > LCD_YSIZE - 5) ? LCD_YSIZE - 5 : y);
+		sucia = 1;
+	}
+}
+
 /* Un toque en partida (A5, A6). Parpadeando, cancela. Con el tablero entero, el cuadrante tocado se
  * amplia. Con zoom, la casilla tocada es la jugada y se vuelve al tablero entero; fuera del tablero
  * tambien se vuelve (sin jugada) */
@@ -365,6 +441,11 @@ static void tratar(uint8_t id, uint32_t dato)
 	if (modo == MODO_CALIBRACION)
 	{
 		tratar_calibracion(id, dato);
+		return;
+	}
+	if (modo == MODO_COMPROBACION)
+	{
+		tratar_comprobacion(id, dato);
 		return;
 	}
 	if (modo != MODO_PARTIDA)		// pantalla inicial o final: solo interesa que se pulse algo
@@ -448,6 +529,18 @@ static void calibrar(void)
 		atender();
 }
 
+/* Pantalla de comprobacion tras calibrar bien. Devuelve 1 si se pidio repetir la calibracion */
+static int comprobar(void)
+{
+	modo = MODO_COMPROBACION;
+	pulsado = repetir = n_marcas = 0;
+	sucia = 1;
+	t_pantalla = timer2_leer();			// guarda: el dedo del ultimo punto aun se levanta
+	while (!pulsado)
+		atender();
+	return repetir;
+}
+
 /* Muestra la pantalla de modo hasta que se pulsa algo y empieza una partida nueva */
 static void esperar_pulsacion(int nuevo_modo)
 {
@@ -478,7 +571,9 @@ void pantalla_inicializar(void)
 
 void pantalla_inicio(void)
 {
-	calibrar();						// al encender o resetear, siempre; despues no se vuelve a pedir
+	do
+		calibrar();					// al encender o resetear, siempre; despues no se vuelve a pedir
+	while (tp_calibrado() && comprobar());	// si no se omitio, se comprueba y se puede repetir
 	esperar_pulsacion(MODO_INICIO);
 }
 

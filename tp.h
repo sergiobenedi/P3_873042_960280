@@ -42,4 +42,8 @@ int tp_calibrado(void);
  * cuadra: hay que repetir desde el punto 0) */
 int tp_calibrar_punto(uint32_t dato);
 
+/* Lo que se alejo el centro de su cruz (px) en la ultima calibracion completa; -1 si ni se llego a
+ * medir (esquinas demasiado juntas). Sirve para decidir si TP_TOLERANCIA es muy estricta */
+int tp_calibrar_error(void);
+
 #endif /* _TP_H_ */
