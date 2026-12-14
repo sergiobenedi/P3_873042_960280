@@ -70,8 +70,9 @@ static volatile unsigned int fallos;	// conversiones perdidas (para mirar con gd
 
 /* Calibracion: la escribe el programa principal y la lee la RSI del timer4. Se escribe todo antes de
  * poner calibrado a 1, que es lo ultimo */
-static int cal_siguiente = 0;		// punto que se espera durante la calibracion
-static int cal_raw[TP_PUNTOS][2];	// lecturas crudas (x, y) de cada punto
+static int cal_siguiente = 0;		// toque que se espera durante la calibracion (0..TP_PUNTOS * TP_TOQUES - 1)
+static int cal_suma[TP_PUNTOS][2];	// suma de las lecturas crudas (x, y) de los toques de cada punto
+static int cal_raw[TP_PUNTOS][2];	// lecturas crudas (x, y) de cada punto: el promedio de sus toques
 static int cal_x0, cal_x1;			// lectura cruda de X en el borde izquierdo y en el derecho de las cruces
 static int cal_y0, cal_y1;			// lo mismo de Y arriba y abajo
 static volatile int calibrado = 0;	// 1: EV_TOQUE trae pixeles
@@ -298,13 +299,20 @@ void tp_calibrar_inicio(void)
  * ese lado) y el centro comprueba la recta */
 int tp_calibrar_punto(uint32_t dato)
 {
-	int xc, yc, cx, cy;
+	int xc, yc, cx, cy, p = cal_siguiente / TP_TOQUES;
 
-	cal_raw[cal_siguiente][0] = TP_X(dato);
-	cal_raw[cal_siguiente][1] = TP_Y(dato);
-	if (++cal_siguiente < TP_PUNTOS)
+	if (cal_siguiente % TP_TOQUES == 0)
+		cal_suma[p][0] = cal_suma[p][1] = 0;
+	cal_suma[p][0] += TP_X(dato);
+	cal_suma[p][1] += TP_Y(dato);
+	if (++cal_siguiente < TP_PUNTOS * TP_TOQUES)
 		return TP_CAL_FALTAN;
-	cal_siguiente = 0;					// si falla, se repite desde el punto 0
+	cal_siguiente = 0;					// si falla, se repite desde el primer toque
+	for (p = 0; p < TP_PUNTOS; p++)
+	{
+		cal_raw[p][0] = cal_suma[p][0] / TP_TOQUES;
+		cal_raw[p][1] = cal_suma[p][1] / TP_TOQUES;
+	}
 
 	cal_x0 = (cal_raw[0][0] + cal_raw[2][0]) / 2;		// izquierda
 	cal_x1 = (cal_raw[1][0] + cal_raw[3][0]) / 2;		// derecha

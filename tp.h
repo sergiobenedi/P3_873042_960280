@@ -21,6 +21,10 @@
 #define TP_PUNTOS		5
 #define TP_MARGEN		20
 
+/* Toques por cruz: se promedian (un solo toque cae a 5-8 px de donde luego se toca con cuidado).
+ * La calibracion pide TP_PUNTOS * TP_TOQUES toques, de TP_TOQUES en TP_TOQUES por cruz */
+#define TP_TOQUES		2
+
 /* Resultado de tp_calibrar_punto */
 enum { TP_CAL_FALTAN, TP_CAL_OK, TP_CAL_MAL };
 
@@ -37,9 +41,9 @@ void tp_calibrar_inicio(void);
 /* 1 si hay calibracion valida (EV_TOQUE trae pixeles); 0 si no se ha hecho, se esta rehaciendo o se omitio */
 int tp_calibrado(void);
 
-/* Da el dato crudo de un EV_TOQUE como lectura del siguiente punto. TP_CAL_FALTAN: pedir el
- * siguiente. Al llegar al ultimo calcula: TP_CAL_OK (ya hay pixeles) o TP_CAL_MAL (el centro no
- * cuadra: hay que repetir desde el punto 0) */
+/* Da el dato crudo de un EV_TOQUE como el siguiente toque (TP_TOQUES por cruz). TP_CAL_FALTAN:
+ * pedir el siguiente. Al llegar al ultimo calcula: TP_CAL_OK (ya hay pixeles) o TP_CAL_MAL (el
+ * centro no cuadra: hay que repetir desde el primer toque) */
 int tp_calibrar_punto(uint32_t dato);
 
 /* Lo que se alejo el centro de su cruz (px) en la ultima calibracion completa; -1 si ni se llego a

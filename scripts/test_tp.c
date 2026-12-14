@@ -32,10 +32,10 @@ static int calibrar(uint32_t (*lee)(int sx, int sy), int centro_en_esquina)
 	int i, x, y, res = TP_CAL_FALTAN;
 
 	tp_calibrar_inicio();
-	for (i = 0; i < TP_PUNTOS; i++)
+	for (i = 0; i < TP_PUNTOS * TP_TOQUES; i++)
 	{
-		tp_calibrar_pos(i, &x, &y);
-		if (i == 4 && centro_en_esquina)
+		tp_calibrar_pos(i / TP_TOQUES, &x, &y);
+		if (i / TP_TOQUES == 4 && centro_en_esquina)
 			tp_calibrar_pos(0, &x, &y);
 		res = tp_calibrar_punto(lee(x, y));
 	}

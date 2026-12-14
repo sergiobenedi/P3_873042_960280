@@ -54,7 +54,7 @@ enum { MODO_INICIO, MODO_PARTIDA, MODO_FIN, MODO_CALIBRACION, MODO_COMPROBACION 
 /*--- variables globales del modulo ---*/
 /* Solo las toca el programa principal (las RSI se comunican por la cola de eventos) */
 static int modo = MODO_INICIO;
-static int cal_punto = 0;			// MODO_CALIBRACION: punto que se pide (0..TP_PUNTOS - 1)
+static int cal_punto = 0;			// MODO_CALIBRACION: toque que se pide (0..TP_PUNTOS * TP_TOQUES - 1)
 static int cal_mal = 0;				// MODO_CALIBRACION: la ultima vuelta se rechazo
 static int marca[MARCAS][2];		// MODO_COMPROBACION: toques (x, y), en anillo
 static int n_marcas = 0;			// toques recibidos (si pasa de MARCAS, se pisan los mas antiguos)
@@ -164,14 +164,19 @@ static void pintar_calibracion(void)
 	int x, y;
 	char txt[16] = "Punto ";
 
-	tp_calibrar_pos(cal_punto, &x, &y);
+	tp_calibrar_pos(cal_punto / TP_TOQUES, &x, &y);
 	pintar_cruz(x, y);
 	texto8x16(96, 52, "CALIBRACION");
-	uitoa(cal_punto + 1, txt + 6);
+	uitoa(cal_punto / TP_TOQUES + 1, txt + 6);
 	strcat(txt, " de ");
 	uitoa(TP_PUNTOS, txt + strlen(txt));
 	texto8x16(104, 72, txt);
+	strcpy(txt, "Toque ");
+	uitoa(cal_punto % TP_TOQUES + 1, txt + strlen(txt));
+	strcat(txt, " de ");
+	uitoa(TP_TOQUES, txt + strlen(txt));
 	texto6x8(76, 96, "Toca el centro de la cruz");
+	texto6x8(76, 108, txt);
 	if (cal_mal)
 	{
 		int e = tp_calibrar_error();
