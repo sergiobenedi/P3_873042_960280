@@ -57,7 +57,7 @@ El guion da libertad para mejorar apariencia y funcionamiento. Elegidas **[decis
 | M6 | **Estadisticas al final de la partida** | N.º de jugadas, tiempo medio de calculo de la maquina y duracion de la partida |
 | M7 | **Dormir la CPU mientras espera eventos** | Modo IDLE en vez de bucle de espera; despierta con cualquier interrupcion. El guion lo sugiere ("el procesador puede dormirse" mientras trabaja el DMA). Da para un apartado de la memoria |
 | M8 | **Recalibrar sin reiniciar** | Repetir la calibracion de 5 puntos sin resetear la placa. ✅ en parte (2026-12-14): desde la pantalla de comprobacion (M9) se puede repetir; falta hacerlo en plena partida |
-| M9 | **Pantalla de comprobacion de la calibracion** | ✅ (2026-12-14, sin probar en placa): tras calibrar bien, las 5 cruces y una marca por cada toque; recuadros Repetir / Seguir. Si la calibracion no cuadra, dice a cuantos px quedo el centro (`tp_calibrar_error`) |
+| M9 | **Pantalla de comprobacion de la calibracion** | ✅ (2026-12-14, sin probar en placa): tras calibrar bien, las 5 cruces y una marca por cada toque; recuadros Repetir / Seguir. Si la calibracion no cuadra, dice a cuantos px quedo el centro (`tp_calibrar_error`). Medido en la placa 4 (15 toques sobre las cruces): los toques repetidos caen a ±3 px entre si, pero un solo toque de calibracion quedaba a 8-11 px; por eso (2026-12-14) cada cruz se toca `TP_TOQUES` = 2 veces y se promedian |
 
 Descartadas: guardar calibracion o records en flash, sonido por IIS (coste); animacion de volteo en grises,
 deshacer y modo 2 jugadores (2026-11-30).
@@ -258,12 +258,12 @@ Estado: ✅ hecho · ⬜ pendiente. Detalle de cada sesion en [MEMORIA_NOTAS.md]
 
 **En el laboratorio**
 
-7. ⬜ LCD: probar en placa la pantalla inicial, el tablero, el parpadeo y el fin jugando con botones
-   (A3, A4, A6, A7, A8). Ajustar posiciones y tamaños si hace falta.
+7. ✅ LCD: probar en placa la pantalla inicial, el tablero, el parpadeo y el fin jugando con botones
+   (A3, A4, A6, A7, A8). Ajustar posiciones y tamaños si hace falta. *(2026-12-14)* Probado en la placa 4.
 8. ✅ Tactil: lectura, antirrebotes y calibracion (A5). *(2026-12-02)* Probado en placa; tiempos de rebote
    (`TRP_MS`, `ENCUESTA_MS`, `TRD_MS` de `tp.c`) aun por medir.
 9. ✅ Zoom, validacion de jugada, parpadeo y cancelacion (A5, A6). *(2026-12-02)* Probado en placa.
-10. ⬜ Tiempo de partida, profiling y fin de partida (A7, A8). Hechos en el codigo; falta repasar el panel y los tiempos en placa (paso 7).
+10. ✅ Tiempo de partida, profiling y fin de partida (A7, A8). *(2026-12-14)* Panel y tiempos repasados en la placa 4.
 11. ✅ Jugar con botones y tactil (A9). *(2026-12-02)* Probado en placa, incluido tocar para jugar de nuevo.
 12. ✅ Grabar en flash y arrancar sin PC (B6, B7). *(B6 y arranque sin PC 2026-12-01; B7 con gdb 2026-12-02)* Falta B8 (restaurar el backup tras la demo, paso 14).
 

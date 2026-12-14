@@ -23,6 +23,7 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 | 2026-11-30 | Sergio y Pablo | 2 (9:00-11:00) | 2-5 | Revisión de `lcd.c`/`tp.c`, DMA sin espera activa, 8led a 0..7, cola de eventos y `pantalla.c` |
 | 2026-12-01 | Sergio y Pablo | 2 (9:00-11:00) | 3, 6, 13 | Línea de comandos, teclado sin antirrebotes, `P6_ARM.pdf` leído, marcador y turno (M3), tiempos del panel, `jugar.py`, arranque desde flash (B2-B6) |
 | 2026-12-02 | Sergio | 2 (9:00-11:00) | 6, 8, 9, 11, 12 | Arranque desde flash comprobado con gdb (B7), pantalla táctil (lectura, antirrebotes y calibración de 5 puntos), zoom y jugada con el dedo, y flash regrabada con la versión nueva |
+| 2026-12-14 | Sergio | 2 (9:00-11:00) | 7, 8, 10 | Placa 4; repaso en placa solo con Eclipse (pasos 7 y 10 hechos); arreglado el enlazado de Eclipse; pantalla de comprobación de la calibración (M9), error del centro y 2 toques por cruz tras medir 15 toques en la placa |
 
 ---
 
@@ -187,6 +188,47 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 - [ ] Mejoras opcionales M1-M8 (PRACTICA3.md §1.C), cuando lo obligatorio esté repasado.
 - [ ] Memoria (Anexo I), ZIP y demo.
 - [x] Pasos 8-9: pantalla táctil, calibración y zoom (hecho el 02/12).
+
+### 2026-12-14 — Repaso en placa 4, comprobación de la calibración y 2 toques por cruz (Pasos 7, 8 y 10)
+
+**Quién / dónde:** Sergio (solo) · de 9:00 a 11:00 (2 h) · placa 4 (la anterior fallaba y se cambió)
+
+**Hecho:**
+- Repaso en placa usando solo Eclipse (herramienta externa `OpenOCD_P3` y depuración `HW_P3_873042_960280`): compilar, lanzar OpenOCD, cargar en RAM y ejecutar. En esta placa no hace falta grabar la flash para el repaso.
+- Pasos 7 y 10 (pantalla inicial, tablero, panel con tiempo, cálculo y marcador, fin de partida) **comprobados en placa: funcionan**. El teclado no se anotó aparte.
+- Al compilar en Eclipse falló el enlazado (ver `[PROB]`); arreglado excluyendo `scripts` del build.
+- M9: pantalla de comprobación tras calibrar (las 5 cruces, una marca por cada toque y recuadros Repetir y Seguir). Si la calibración no cuadra, dice a cuántos px quedó el centro (`tp_calibrar_error`).
+- En esta placa la calibración salía peor (a veces «no cuadra»). Se midió con gdb sin breakpoints (ver `[MED]`) y se cambió a 2 toques por cruz (`TP_TOQUES`), que se promedian. La mejora se nota; el usuario lo da por bueno: la placa es peor que la anterior y hay zonas que van peor que otras.
+
+**Ficheros tocados:** `tp.c/.h` (`tp_calibrar_error`, `TP_TOQUES`, promedio por cruz), `pantalla.c` (modo `MODO_COMPROBACION`, texto «Toque N de 2», mensaje con el error), `scripts/test_tp.c` (10 toques), `.cproject` (`scripts` excluido en Debug, Release y Placa), `PRACTICA3.md` (M8, M9), `MEMORIA_NOTAS.md`.
+
+**Datos / medidas** `[MED]` `[CAL]` (placa 4, boli, 1 toque por cruz):
+- Lecturas crudas de las 5 cruces (arriba izq., arriba der., abajo izq., abajo der., centro): (150, 672), (664, 669), (153, 206), (655, 192), (394, 431). Recorrido de unas 510 cuentas en X y 470 en Y.
+- Error de cada cruz tocándola 3 veces tras calibrar (marca menos cruz, px): arriba izq. (−2, 0), arriba der. (+4, 0), abajo izq. (−1, −1), abajo der. (+5, +8), centro (−11, +5). Los 3 toques de una misma cruz caen a ±3 px entre sí.
+- Con el dedo la calibración salía mucho peor que con la punta de un boli.
+- Tamaño tras los cambios: 45.812 B de `.text`, 116 de `.data`, 824 de `.bss`.
+
+**Decisiones de diseño** `[TSP]`/`[CAL]`:
+- **Comprobación tras calibrar:** pantalla que enseña dónde cree el táctil que se toca, con las 5 cruces de referencia, para decidir en el momento si se repite. Si no se omitió la calibración, siempre se pasa por ella.
+- **2 toques por cruz, promediados:** un solo toque a ojo caía a 8-11 px de donde luego se toca con cuidado, aunque los toques repetidos sean consistentes (±3 px); el fallo estaba en el punto de partida. Para el juego casi no importa (cuarto de 112 px y casilla ampliada de 56 px), así que no se hizo un método más complejo (afín o más puntos).
+
+**Problemas y solución** `[PROB]`:
+- Problema: al compilar la configuración Placa en Eclipse, el enlazado dio `multiple definition of Delay`, `cola_encolar`, `tp_init`, `tp_calibrar_pos`, `tp_calibrado`, `tp_calibrar_inicio` y `tp_calibrar_punto`, y además `undefined reference` a `_exit`, `_sbrk`, `_write`, `_kill`… → Causa: Eclipse compila todos los `.c` del proyecto, y `scripts/test_tp.c` (la prueba de la calibración para el PC, que incluye `tp.c` y define sus propias `Delay` y `cola_encolar`) entró en el enlazado del ARM; además usa `stdio` y arrastra la libc. Con `cs-make` no pasaba porque los makefiles de `Placa/` eran anteriores a ese fichero. → Solución: excluir `scripts` del build en las tres configuraciones (clic derecho en la carpeta → Resource Configurations → Exclude from Build, o `excluding="…|scripts|…"` en `.cproject`) y regenerar los makefiles.
+- Problema: en esta placa la calibración fallaba o salía descentrada (a veces «No cuadra») → Causa: sobre todo calibrar con el dedo y con un único toque por cruz → Solución: usar la punta de un boli, 2 toques por cruz y la pantalla de comprobación para repetir.
+- Problema: al depurar con gdb, la placa se quedó parada en `pc = 0x124` (excepción de instrucción indefinida) → Causa: se cerró gdb con un breakpoint de software puesto, y la instrucción de parada quedó en la RAM → Solución: no matar gdb con breakpoints puestos; para mirar el estado, `monitor resume` y `detach` sin breakpoints (o recargar con `reset init` + `load`).
+- Observación sin resolver: la placa 4 emite un zumbido agudo continuo (pantalla o teclado). Con lo que sé parece hardware de la placa y no el programa, pero no se ha comprobado (por ejemplo, ver si suena igual con otra placa o con el reset desde la flash).
+
+**Para la memoria:**
+- `[PROB]` Un fichero de pruebas para el PC dentro del proyecto rompe el enlazado del ARM si el IDE lo compila con el resto; las pruebas del PC se dejan en `scripts/` y fuera del build.
+- `[CAL]` Una pantalla de comprobación posterior a la calibración ayuda a ver su calidad; los datos de la placa 4 (ver `[MED]`) muestran que un toque por cruz queda a 8-11 px y que promediar 2 toques lo mejora.
+- `[MED]` Un táctil resistivo repite a ±3 px, pero depende mucho de con qué se toca (el dedo calibra peor que la punta de un boli) y de la zona de la pantalla.
+
+**Pendiente para la próxima sesión:**
+- [ ] Mejoras opcionales M1-M8 (PRACTICA3.md §1.C): empezar hoy tras apuntar.
+- [ ] Restaurar `backup_flash.bin` en la placa anterior, que lleva nuestra versión en la flash (B8).
+- [ ] Medir los rebotes del táctil (`TRP_MS`, `ENCUESTA_MS`, `TRD_MS`) si se quieren datos para la memoria.
+- [ ] Memoria (Anexo I), ZIP y demo.
+- [x] Pasos 7 y 10 en placa (hecho el 14/12).
 
 ---
 

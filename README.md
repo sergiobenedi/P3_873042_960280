@@ -110,7 +110,7 @@ Soporte de placa:
 
 ## Estado
 
-- Pasos 1-5 hechos (2026-11-30): LCD integrado con cola de eventos y `pantalla.c`, jugando con botones. Compila y enlaza. Arranque desde flash hecho y comprobado en placa (pasos 6 y 12, 2026-12-01/02): `44binit.asm` copia el programa a RAM. Panel, tiempos y teclado **sin repasar en placa** (paso 7). Tactil y calibracion hechos y probados en placa (paso 8, 2026-12-02). Zoom, jugada con el dedo y cancelar tocando hechos y probados (paso 9, 2026-12-02); la flash lleva esta version. Falta restaurar `backup_flash.bin` tras la demo (B8).
+- Pasos 1-5 hechos (2026-11-30): LCD integrado con cola de eventos y `pantalla.c`, jugando con botones. Compila y enlaza. Arranque desde flash hecho y comprobado en placa (pasos 6 y 12, 2026-12-01/02): `44binit.asm` copia el programa a RAM. Panel, tiempos y fin de partida repasados en la placa 4 (pasos 7 y 10, 2026-12-14); el teclado, opcional, sin anotar aparte. Tactil y calibracion hechos y probados en placa (paso 8, 2026-12-02). Zoom, jugada con el dedo y cancelar tocando hechos y probados (paso 9, 2026-12-02); la flash lleva esta version. Falta restaurar `backup_flash.bin` tras la demo (B8).
 - Plan, lo que sobra de la P2 y paso a paso: [PRACTICA3.md](PRACTICA3.md).
 - Cuaderno de sesiones: [MEMORIA_NOTAS.md](MEMORIA_NOTAS.md). Cuando se pida "apuntalo", añadir
   una entrada con la plantilla de su §3 y una fila en el registro de horas.
