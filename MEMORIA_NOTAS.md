@@ -23,7 +23,7 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 | 2026-11-30 | Sergio y Pablo | 2 (9:00-11:00) | 2-5 | Revisión de `lcd.c`/`tp.c`, DMA sin espera activa, 8led a 0..7, cola de eventos y `pantalla.c` |
 | 2026-12-01 | Sergio y Pablo | 2 (9:00-11:00) | 3, 6, 13 | Línea de comandos, teclado sin antirrebotes, `P6_ARM.pdf` leído, marcador y turno (M3), tiempos del panel, `jugar.py`, arranque desde flash (B2-B6) |
 | 2026-12-02 | Sergio | 2 (9:00-11:00) | 6, 8, 9, 11, 12 | Arranque desde flash comprobado con gdb (B7), pantalla táctil (lectura, antirrebotes y calibración de 5 puntos), zoom y jugada con el dedo, y flash regrabada con la versión nueva |
-| 2026-12-14 | Sergio | 2 (9:00-11:00) | 7, 8, 10 | Placa 4; repaso en placa solo con Eclipse (pasos 7 y 10 hechos); arreglado el enlazado de Eclipse; pantalla de comprobación de la calibración (M9), error del centro y 2 toques por cruz tras medir 15 toques en la placa |
+| 2026-12-14 | Sergio | 2 (9:00-11:00) | 7, 8, 10 | Placa 4; repaso en placa solo con Eclipse (pasos 7 y 10 hechos); arreglado el enlazado de Eclipse; pantalla de comprobación de la calibración (M9), error del centro y 2 toques por cruz tras medir 15 toques en la placa; mejoras M1, M2 y M4 (aviso de turno pasado, jugadas válidas y última jugada de la máquina), arreglo de `patron_volteo_arm`, M10, y M5-M8 (cuenta atrás en el 8led, estadísticas finales, modo IDLE y recalibrar en partida) |
 
 ---
 
@@ -199,8 +199,13 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 - Al compilar en Eclipse falló el enlazado (ver `[PROB]`); arreglado excluyendo `scripts` del build.
 - M9: pantalla de comprobación tras calibrar (las 5 cruces, una marca por cada toque y recuadros Repetir y Seguir). Si la calibración no cuadra, dice a cuántos px quedó el centro (`tp_calibrar_error`).
 - En esta placa la calibración salía peor (a veces «no cuadra»). Se midió con gdb sin breakpoints (ver `[MED]`) y se cambió a 2 toques por cruz (`TP_TOQUES`), que se promedian. La mejora se nota; el usuario lo da por bueno: la placa es peor que la anterior y hay zonas que van peor que otras.
+- Mejoras M1, M2 y M4 (**probadas en placa**, funcionan; el aviso de M1 solo sale si alguien pasa turno): M1 aviso en el panel «Pasas turno» / «Maquina pasa» hasta que el humano juega; M2 punto gris en cada casilla donde puede jugar el humano (con y sin zoom); M4 doble recuadro en la casilla de la última jugada de la máquina. M3 ya estaba hecha.
+- M10 (**probada en placa**): la calibración solo se omite con la tecla OK del teclado; antes bastaba cualquier botón o tecla y una de la placa 4 da pulsaciones falsas. Jugar solo con botones exige ahora el teclado.
+- Bug de la lógica del juego encontrado con M2 (fix **probado en placa**: «va perfecto»): en la foto del tablero inicial salían 10 puntos y las jugadas válidas de las negras son solo 4 ((2,3), (3,2), (4,5), (5,4)). `patron_volteo_arm` daba «patrón encontrado» también cuando la ficha de al lado ya era del mismo color (0 fichas que voltear), así que valían las casillas pegadas a una ficha propia. Afectaba a la validación de la jugada del humano, a `humano_puede_mover` y a `elegir_mov` de la máquina. Arreglado en `reversi8_arm.asm`: solo es patrón si `longitud > 0`.
+- M5-M8 (**probadas en placa por el usuario: «funciona perfecto»**; M7 comprobada además por JTAG, ver `[MED]`): M5 el 8led cuenta atrás 3, 2, 1 durante la confirmación y el led 2 se enciende mientras la máquina calcula; M6 el recuadro final añade jugadas de cada uno, tiempo medio de cálculo de la máquina y duración; M7 modo IDLE (`cpu_dormir`, bit 2 de `CLKCON`) cuando no hay nada que hacer, con un latido de 20 ms del timer5 para despertar (`#define DORMIR 0` lo apaga); M8 recuadro «Recalibrar» en el panel que repite la calibración en plena partida.
+- Cambios de diseño de M5-M8: el panel sube el bloque «Turno» (y el aviso) para dejar sitio al recuadro; el recuadro final es más alto; el 8led ya no muestra la columna durante los 3 s. En M7, dormir va antes de medir el tiempo para que el profiling no cuente el sueño como cálculo.
 
-**Ficheros tocados:** `tp.c/.h` (`tp_calibrar_error`, `TP_TOQUES`, promedio por cruz), `pantalla.c` (modo `MODO_COMPROBACION`, texto «Toque N de 2», mensaje con el error), `scripts/test_tp.c` (10 toques), `.cproject` (`scripts` excluido en Debug, Release y Placa), `PRACTICA3.md` (M8, M9), `MEMORIA_NOTAS.md`.
+**Ficheros tocados:** `reversi8_arm.asm` (`longitud > 0`), `pantalla.c` (`tratar_calibracion`, texto «Tecla OK»), `timer.c/.h` (latido del timer5, `cpu_dormir`), `entrada.c` (cuenta atrás), `pantalla.c/.h` (`pantalla_aviso_pasa`, `pantalla_marcar_maquina`, M2 en `pintar_tablero`), `reversi8_2026.c` (llama a las dos funciones nuevas), `tp.c/.h` (`tp_calibrar_error`, `TP_TOQUES`, promedio por cruz), `pantalla.c` (modo `MODO_COMPROBACION`, texto «Toque N de 2», mensaje con el error), `scripts/test_tp.c` (10 toques), `.cproject` (`scripts` excluido en Debug, Release y Placa), `PRACTICA3.md` (M8, M9), `MEMORIA_NOTAS.md`.
 
 **Datos / medidas** `[MED]` `[CAL]` (placa 4, boli, 1 toque por cruz):
 - Lecturas crudas de las 5 cruces (arriba izq., arriba der., abajo izq., abajo der., centro): (150, 672), (664, 669), (153, 206), (655, 192), (394, 431). Recorrido de unas 510 cuentas en X y 470 en Y.
@@ -223,8 +228,12 @@ Plan de la práctica: [PRACTICA3.md](PRACTICA3.md).
 - `[CAL]` Una pantalla de comprobación posterior a la calibración ayuda a ver su calidad; los datos de la placa 4 (ver `[MED]`) muestran que un toque por cruz queda a 8-11 px y que promediar 2 toques lo mejora.
 - `[MED]` Un táctil resistivo repite a ±3 px, pero depende mucho de con qué se toca (el dedo calibra peor que la punta de un boli) y de la zona de la pantalla.
 
+- `[MED]` M7 por JTAG (OpenOCD + gdb, sin tocar la placa): con breakpoints en `timer5_ISR` y `cpu_dormir` se alternan sin colgarse (la CPU duerme y el latido de 20 ms la despierta); `CLKCON` queda en `0x7ffc` (el bit 2 de IDLE no se borra solo y no molesta); `cola_perdidos` = 0. Al parar la CPU con gdb cae siempre en el vector de IRQ (`0x18`), lo esperado.
+- `[PROB]` Con la CPU dormida gdb no puede escribir en memoria («Cannot access memory», no inserta breakpoints): para usar `scripts/jugar.py` hay que compilar con `#define DORMIR 0`. Con eso, la partida automática jugó bien 13 jugadas (legales, la máquina responde) y en la 14 (negras en fila 7, columna 1) se quedó sin llegar al siguiente turno, en dos intentos y con el mismo tablero; el programa acabó reiniciado o parado y el cable dio un error USB una vez. Sin resolver: puede ser un fallo del juego o del JTAG. No se llegó a ver el recuadro final de M6. Se dejó la placa con el programa bueno (`DORMIR` 1).
+
 **Pendiente para la próxima sesión:**
-- [ ] Mejoras opcionales M1-M8 (PRACTICA3.md §1.C): empezar hoy tras apuntar.
+- [ ] Ver el aviso de M1 en una partida en la que alguien pase turno (el resto de M1-M4, M10 y el arreglo de `patron_volteo_arm` ya están probados en placa).
+- [ ] Jugar una partida entera hasta el recuadro final con M6 (la automática por gdb no llegó: ver `[PROB]` de hoy). Mirar si la jugada 14 de `scripts/jugar.py` cuelga el juego o es el cable JTAG.
 - [ ] Restaurar `backup_flash.bin` en la placa anterior, que lleva nuestra versión en la flash (B8).
 - [ ] Medir los rebotes del táctil (`TRP_MS`, `ENCUESTA_MS`, `TRD_MS`) si se quieren datos para la memoria.
 - [ ] Memoria (Anexo I), ZIP y demo.
