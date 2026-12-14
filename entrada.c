@@ -89,6 +89,7 @@ static void empezar_parpadeo(void)
 	parpadeos = CONMUTACIONES;
 	led_encendido = 1;
 	LED_ON();
+	D8Led_symbol(3);					// M5: cuenta atras de los 3 s (3, 2, 1) en lugar de la columna
 	temporizador_entrada_programar(PARPADEO_MS, 1);
 }
 
@@ -285,6 +286,8 @@ void entrada_temporizador(void)
 	case CONFIRMAR:
 		led_conmutar();
 		parpadeos--;
+		if (parpadeos > 0)
+			D8Led_symbol((parpadeos + 5) / 6);	// M5: 18..13 -> 3, 12..7 -> 2, 6..1 -> 1
 		if (parpadeos == 0)				// E4b: pasaron los 3 s sin cancelar
 		{
 			temporizador_entrada_parar();

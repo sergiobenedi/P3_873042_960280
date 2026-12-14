@@ -35,9 +35,18 @@
 /* declaracion de funcion que es rutina de servicio de interrupcion
  * https://gcc.gnu.org/onlinedocs/gcc/ARM-Function-Attributes.html */
 void timer_ISR(void) __attribute__((interrupt("IRQ")));
+static void timer5_ISR(void) __attribute__((interrupt("IRQ")));
 #if TEMPORIZADOR_ENTRADA == 1
 static void timer1_ISR(void) __attribute__((interrupt("IRQ")));
 #endif
+
+/* M7: latido del timer5 (mismo preescalado que el timer4: 125 cuentas por ms) para despertar la CPU
+ * del modo IDLE aunque no llegue ningun evento (reloj de la partida y eventos que se cuelen) */
+#define LATIDO_MS		20
+#define T5_START		(1 << 24)
+#define T5_MANUAL_UPD	(1 << 25)
+#define T5_AUTO_RELOAD	(1 << 26)
+#define IDLE_BIT		(1 << 2)	// CLKCON: el siguiente paso es parar el reloj de la CPU hasta una interrupcion
 
 /*--- codigo de las funciones ---*/
 void timer_ISR(void)
@@ -46,6 +55,16 @@ void timer_ISR(void)
 
 	/* borrar bit en I_ISPC: es de solo escritura, se asigna (no |=) */
 	rI_ISPC = BIT_TIMER0;
+}
+
+static void timer5_ISR(void)
+{
+	rI_ISPC = BIT_TIMER5;		// solo despertar: no hay nada que hacer
+}
+
+void cpu_dormir(void)
+{
+	rCLKCON |= IDLE_BIT;		// duerme hasta la proxima interrupcion (la del DMA, un toque, un boton, el latido...)
 }
 
 void timer_init(void)
@@ -61,6 +80,16 @@ void timer_init(void)
 	rTCFG1 = rTCFG1 & ~0xF;				// divisor timer0 = 1/2 (bits 3:0 = 0000)
 	rTCMPB0 = 0;
 	rTCON &= ~T0_BITS;					// timer0 parado: lo arranca timer0_programar cuando hace falta
+
+	/* Timer5: latido periodico del modo IDLE. El preescalado (timers 4-5) ya lo pone tp_init (255) */
+	pISR_TIMER5 = (unsigned) timer5_ISR;
+	rTCFG0 = (rTCFG0 & ~(0xFF << 16)) | (255 << 16);
+	rTCFG1 &= ~(0xF << 20);				// divisor timer5 = 1/2 (bits 23:20 = 0000)
+	rTCNTB5 = LATIDO_MS * CUENTAS_POR_MS;
+	rTCON = (rTCON & ~(T5_START | T5_MANUAL_UPD | T5_AUTO_RELOAD)) | T5_MANUAL_UPD;
+	rTCON = (rTCON & ~(T5_START | T5_MANUAL_UPD | T5_AUTO_RELOAD)) | T5_START | T5_AUTO_RELOAD;
+	rI_ISPC = BIT_TIMER5;
+	rINTMSK &= ~BIT_TIMER5;
 
 #if TEMPORIZADOR_ENTRADA == 1
 	/* Timer1 con el mismo preescalado que el timer0 (ya puesto arriba) */

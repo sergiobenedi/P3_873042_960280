@@ -25,6 +25,9 @@ void timer0_programar(unsigned int ms);
 void temporizador_entrada_programar(unsigned int ms, int periodico);
 void temporizador_entrada_parar(void);
 
+/* M7: pone la CPU en modo IDLE hasta la proxima interrupcion (hay un latido del timer5 cada 20 ms) */
+void cpu_dormir(void);
+
 /* Lo llama quien vence el temporizador (la RSI del timer1 o la del timer2) */
 void temporizador_entrada_vencido(void);
 

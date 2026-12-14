@@ -7,6 +7,7 @@
 
 #include "reversi8_2026.h"
 #include "pantalla.h"
+#include "led.h"
 
 // Tamano del tablero
 enum { DIM=8 };
@@ -379,16 +380,24 @@ void reversi8()
             if (vacias == 0)
                 break;  // tablero lleno: la maquina ya no puede mover
         }
+        else
+            pantalla_aviso_pasa(PASA_HUMANO);
 
         // escribe el movimiento en las variables globales fila columna
+        pantalla_calculando();
+        led2_on();      // M5: led 2 encendido mientras la maquina calcula
         done = elegir_mov(candidatas, tablero, &f, &c);
+        led2_off();
         if (done == -1)
         {
             if (move == 0)
                 fin = 1;
+            else
+                pantalla_aviso_pasa(PASA_MAQUINA);
         }
         else
         {
+            pantalla_marcar_maquina(f, c);
             tablero[(int)f][(int)c] = FICHA_BLANCA;
             actualizar_tablero(tablero, f, c, FICHA_BLANCA);
             actualizar_candidatas(candidatas, f, c);
