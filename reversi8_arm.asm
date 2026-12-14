@@ -27,7 +27,9 @@
 *******************************************************************************************/
 
 /*******************************************************************************************
-* Codigo C original:
+* Codigo C original (la version ARM, ademas, exige longitud > 0 al final: si la ficha de al lado ya
+* es del color, no hay nada que voltear y no es un patron; sin eso se marcaban como validas las casillas
+* pegadas a una ficha propia, ver MEMORIA_NOTAS.md 2026-12-14):
 *
 * int patron_volteo(char tablero[][DIM], int *longitud, char FA, char CA, char SF, char SC, char color)
 * {
@@ -122,8 +124,13 @@ pv_fin_while:
 		ldr		r1, [sp]
 		cmp		r1, #1
 		cmpeq	r0, r10
-		moveq	r0, #MODELO_ENCONTRADO
 		movne	r0, #NO_HAY_MODELO
+		bne		pv_salir
+		ldr		r1, [r5]				/* tiene que haber al menos una ficha contraria entre medias */
+		cmp		r1, #0
+		movgt	r0, #MODELO_ENCONTRADO
+		movle	r0, #NO_HAY_MODELO
+pv_salir:
 		ldmdb	fp, {r4-r10, fp, sp, pc}
 
 .end
